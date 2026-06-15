@@ -17,8 +17,10 @@ import type { Staff, Role } from "@/lib/types";
 
 export const Route = createFileRoute("/staff")({ component: StaffPage });
 
-// Roles who can see the FULL staff list and perform CRUD.
+// Roles who can see the FULL staff list and view detailed records.
 const FULL_ACCESS = ["super_admin", "admin", "dg", "ict", "technical_assistant"] as const;
+// Roles who can add, edit, or toggle staff status.
+const CAN_EDIT_STAFF = ["super_admin", "ict", "dg", "technical_assistant"] as const;
 // Roles who can reassign roles / permissions.
 const CAN_REASSIGN_ROLES = ["super_admin", "ict", "dg", "technical_assistant"] as const;
 
@@ -33,11 +35,12 @@ function StaffPage() {
   const [editing, setEditing] = useState<Staff | null>(null);
   const [adding, setAdding] = useState(false);
 
-  const hasFullAccess = FULL_ACCESS.includes(user!.role as any);
-  const canReassignRoles = CAN_REASSIGN_ROLES.includes(user!.role as any);
+  const hasFullAccess = user ? FULL_ACCESS.includes(user.role as any) : false;
+  const canEditStaff = user ? CAN_EDIT_STAFF.includes(user.role as any) : false;
+  const canReassignRoles = user ? CAN_REASSIGN_ROLES.includes(user.role as any) : false;
 
   // Non-privileged users only see their own record.
-  const scoped = hasFullAccess ? staff : staff.filter((s) => s.staffId === user!.staffId);
+  const scoped = user ? (hasFullAccess ? staff : staff.filter((s) => s.staffId === user.staffId)) : [];
 
   const filtered = useMemo(() => scoped.filter((s) =>
     (q === "" || s.fullName.toLowerCase().includes(q.toLowerCase()) || s.staffId.toLowerCase().includes(q.toLowerCase())) &&
@@ -45,6 +48,10 @@ function StaffPage() {
     (role === "all" || s.role === role) &&
     (status === "all" || s.status === status)
   ), [scoped, q, dept, role, status]);
+
+  if (!user) {
+    return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Loading…</div>;
+  }
 
   const addStaff = (data: Partial<Staff>) => {
     const newS: Staff = {
@@ -120,10 +127,12 @@ function StaffPage() {
             </Select>
             <Button variant="outline" onClick={() => toast.info("PDF export (demo)")}><FileDown className="size-4 mr-2" />PDF</Button>
             <Button variant="outline" onClick={() => toast.info("Excel export (demo)")}><FileDown className="size-4 mr-2" />Excel</Button>
-            <Dialog open={adding} onOpenChange={setAdding}>
-              <DialogTrigger asChild><Button className="bg-navy text-navy-foreground hover:bg-navy/90"><Plus className="size-4 mr-2" />Add Staff</Button></DialogTrigger>
-              <AddStaffDialog onSubmit={addStaff} canReassignRoles={canReassignRoles} />
-            </Dialog>
+            {canEditStaff && (
+              <Dialog open={adding} onOpenChange={setAdding}>
+                <DialogTrigger asChild><Button className="bg-navy text-navy-foreground hover:bg-navy/90"><Plus className="size-4 mr-2" />Add Staff</Button></DialogTrigger>
+                <AddStaffDialog onSubmit={addStaff} canReassignRoles={canReassignRoles} />
+              </Dialog>
+            )}
           </div>
         </Card>
       )}
@@ -152,9 +161,9 @@ function StaffPage() {
                   <td className="p-3"><Badge className={s.status === "Active" ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20" : "bg-rose-500/15 text-rose-700"}>{s.status}</Badge></td>
                   <td className="p-3 text-right">
                     <Button variant="ghost" size="icon" onClick={() => setViewing(s)} title="View"><Eye className="size-4" /></Button>
-                    {hasFullAccess && <Button variant="ghost" size="icon" onClick={() => setEditing(s)} title="Edit"><Pencil className="size-4" /></Button>}
-                    {hasFullAccess && <Button variant="ghost" size="icon" onClick={() => toggleStatus(s)} title="Toggle status"><UserMinus className="size-4" /></Button>}
-                    {hasFullAccess && user!.role === "super_admin" && <Button variant="ghost" size="icon" onClick={() => deleteStaff(s)} title="Delete"><Trash2 className="size-4 text-rose-600" /></Button>}
+                    {canEditStaff && <Button variant="ghost" size="icon" onClick={() => setEditing(s)} title="Edit"><Pencil className="size-4" /></Button>}
+                    {canEditStaff && <Button variant="ghost" size="icon" onClick={() => toggleStatus(s)} title="Toggle status"><UserMinus className="size-4" /></Button>}
+                    {canEditStaff && user!.role === "super_admin" && <Button variant="ghost" size="icon" onClick={() => deleteStaff(s)} title="Delete"><Trash2 className="size-4 text-rose-600" /></Button>}
                   </td>
                 </tr>
               ))}

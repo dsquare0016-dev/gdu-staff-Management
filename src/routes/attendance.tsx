@@ -22,7 +22,7 @@ function AttendancePage() {
   const [staffId, setStaffId] = useState(staff[0]?.staffId ?? "");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [status, setStatus] = useState<"Present" | "Late" | "Absent">("Present");
-  const canEdit = ADMIN_EDIT_ROLES.includes(user!.role as any);
+  const canEdit = user ? ADMIN_EDIT_ROLES.includes(user.role as any) : false;
 
   const mark = () => {
     if (!canEdit) { toast.error("Only Admin / ICT / Super Admin can edit attendance."); return; }
@@ -45,6 +45,10 @@ function AttendancePage() {
       Absent: attendance.filter((a) => a.date === ds && a.status === "Absent").length,
     };
   }), [attendance]);
+
+  if (!user) {
+    return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Loading…</div>;
+  }
 
   const eligibility = staff.map((s) => {
     const recs = monthRecords.filter((a) => a.staffId === s.staffId);

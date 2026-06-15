@@ -54,7 +54,10 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
   }
 
   const allowed = new Set(PERMISSION_MATRIX[user.role]);
-  const nav = NAV.filter((n) => !n.perm || allowed.has(n.perm) || user.role === "super_admin" || user.role === "dg");
+  const nav = NAV.filter((n) => {
+    if (n.to === "/nominal-roll" && (user.role === "staff" || user.role === "adhoc")) return false;
+    return !n.perm || allowed.has(n.perm) || user.role === "super_admin" || user.role === "dg";
+  });
   const roleLabel = ROLES_LIST.find((r) => r.role === user.role)?.label ?? user.role;
 
   return (

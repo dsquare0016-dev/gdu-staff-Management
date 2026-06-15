@@ -134,7 +134,9 @@ function OrganogramPage() {
       </Card>
 
       <Card className="p-8 overflow-x-auto">
-        {root ? renderTree(root, true) : <div className="text-center text-muted-foreground">No organogram yet.</div>}
+        <div className="min-w-[640px] lg:min-w-0 flex justify-center">
+          {root ? renderTree(root, true) : <div className="text-center text-muted-foreground">No organogram yet.</div>}
+        </div>
       </Card>
 
       <Dialog open={!!editing || !!adding} onOpenChange={(o) => { if (!o) { setEditing(null); setAdding(null); } }}>

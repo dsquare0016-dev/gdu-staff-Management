@@ -44,6 +44,9 @@ export interface Staff {
   accountNumber: string;
   status: "Active" | "Inactive";
   passport?: string;
+  paymentStatus?: "Pending" | "Processing" | "Paid";
+  approvalStatus?: "Pending" | "Approved" | "Declined";
+  lastPaymentDate?: string;
 }
 
 export interface Department {
@@ -131,3 +134,14 @@ export interface ChatMessage {
   body: string;
   createdAt: string;
 }
+
+export interface PaymentHistory {
+  id: string;
+  staffId: string;
+  staffName: string;
+  amount: number;
+  status: string;
+  actionBy: string;
+  createdAt: string;
+}
+

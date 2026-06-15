@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Search, QrCode, ShieldCheck, ShieldAlert, ArrowLeft } from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/verify")({
   head: () => ({
@@ -18,6 +20,7 @@ export const Route = createFileRoute("/verify")({
 });
 
 function VerifyPage() {
+  const { user } = useAuth();
   const [staff] = useCollection("staff");
   const [id, setId] = useState("");
   const [result, setResult] = useState<any>(null);
@@ -25,7 +28,17 @@ function VerifyPage() {
 
   const search = () => {
     setSearched(true);
-    setResult(staff.find((s) => s.staffId.toLowerCase() === id.toLowerCase()) ?? null);
+    const found = staff.find((s) => s.staffId.toLowerCase() === id.toLowerCase());
+    
+    const hasFullAccess = ["super_admin", "admin", "dg", "ict", "technical_assistant"].includes(user?.role || "");
+    if (user && !hasFullAccess) {
+      if (found && found.staffId.toLowerCase() !== user.staffId.toLowerCase()) {
+        toast.error("You are only permitted to verify your own record.");
+        setResult(null);
+        return;
+      }
+    }
+    setResult(found ?? null);
   };
 
   return (
@@ -63,8 +76,19 @@ function VerifyPage() {
           )}
           {searched && !result && (
             <Card className="mt-5 p-5 bg-rose-50 border-rose-200">
-              <div className="flex items-center gap-2 text-rose-700"><ShieldAlert className="size-5" /><span className="font-semibold">No staff record found</span></div>
-              <p className="text-sm text-muted-foreground mt-1">The Staff ID you entered is not on the GDU active roll.</p>
+              <div className="flex items-center gap-2 text-rose-700">
+                <ShieldAlert className="size-5" />
+                <span className="font-semibold">
+                  {user && !["super_admin", "admin", "dg", "ict", "technical_assistant"].includes(user.role) && id.toLowerCase() !== user.staffId.toLowerCase()
+                    ? "Verification Restricted"
+                    : "No staff record found"}
+                </span>
+              </div>
+              <p className="text-sm text-muted-foreground mt-1">
+                {user && !["super_admin", "admin", "dg", "ict", "technical_assistant"].includes(user.role) && id.toLowerCase() !== user.staffId.toLowerCase()
+                  ? "Standard staff roles are only permitted to verify their own staff record. Administrative access is required to verify others."
+                  : "The Staff ID you entered is not on the GDU active roll."}
+              </p>
             </Card>
           )}
         </Card>

@@ -16,7 +16,11 @@ export const Route = createFileRoute("/profile")({ component: ProfilePage });
 function ProfilePage() {
   const { user } = useAuth();
   const [staff] = useCollection("staff");
-  const me = staff.find((s) => s.staffId === user!.staffId) ?? null;
+  const me = user ? (staff.find((s) => s.staffId === user.staffId) ?? null) : null;
+
+  if (!user) {
+    return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Loading…</div>;
+  }
 
   return (
     <AppShell title="My Profile">

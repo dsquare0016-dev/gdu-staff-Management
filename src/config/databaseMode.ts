@@ -5,3 +5,4 @@ export type DatabaseMode = "mock" | "supabase" | "rest-api" | "mysql-api" | "fir
 export const DATABASE_MODE: DatabaseMode = "mock";
 
 export const isMock = () => DATABASE_MODE === "mock";
+

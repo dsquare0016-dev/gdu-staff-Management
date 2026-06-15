@@ -24,6 +24,10 @@ function HelpdeskPage() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ subject: "", category: "Software", priority: "Medium" as any, description: "" });
 
+  if (!user) {
+    return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Loading…</div>;
+  }
+
   const submit = () => {
     setTickets([{ id: uid(), subject: form.subject, category: form.category, priority: form.priority, status: "Open", description: form.description, raisedBy: user!.staffId, createdAt: new Date().toISOString() }, ...tickets]);
     setOpen(false); setForm({ subject: "", category: "Software", priority: "Medium", description: "" });

@@ -36,9 +36,9 @@ function LoginPage() {
 
   useEffect(() => { if (user) navigate({ to: "/dashboard" }); }, [user, navigate]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = login(email, pwd, role);
+    const r = await login(email, pwd, role);
     if (!r.ok) { toast.error(r.error ?? "Sign-in failed"); return; }
     if (remember) localStorage.setItem("gdu:remember", email);
     toast.success(`Welcome, ${r.user!.name.split(" ")[0]}`);

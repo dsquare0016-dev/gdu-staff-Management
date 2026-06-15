@@ -1,13 +1,15 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { DEMO_USERS, DEMO_PASSWORD } from "@/lib/mock/seed";
 import type { User, Role } from "@/lib/types";
+import { supabase } from "@/integrations/supabase/client";
+import { DATABASE_MODE } from "@/config/databaseMode";
 
 const SESSION_KEY = "gdu:session";
 
 interface AuthCtx {
   user: User | null;
   loading: boolean;
-  login: (emailOrId: string, password: string, role?: Role) => { ok: boolean; error?: string; user?: User };
+  login: (emailOrId: string, password: string, role?: Role) => Promise<{ ok: boolean; error?: string; user?: User }>;
   logout: () => void;
 }
 
@@ -25,18 +27,58 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(false);
   }, []);
 
-  const login = (emailOrId: string, password: string, role?: Role) => {
+  const login = async (emailOrId: string, password: string, role?: Role) => {
     if (password !== DEMO_PASSWORD) return { ok: false, error: "Invalid password. Try GDU@123" };
-    const u = DEMO_USERS.find(
-      (x) =>
-        x.email.toLowerCase() === emailOrId.toLowerCase() ||
-        x.staffId.toLowerCase() === emailOrId.toLowerCase(),
-    );
-    if (!u) return { ok: false, error: "Account not found. Use a demo account." };
-    // Super Admin can sign in under any role; everyone else must match their assigned role.
-    if (role && u.role !== role && u.role !== "super_admin") {
-      return { ok: false, error: "Selected role does not match this account. Pick the role this account is assigned to." };
+    
+    let u: User | undefined;
+
+    if (DATABASE_MODE === "supabase") {
+      try {
+        const { data, error } = await supabase
+          .from("staff")
+          .select("*")
+          .or(`email.ilike.${emailOrId},staff_id.ilike.${emailOrId}`)
+          .maybeSingle();
+
+        if (error) {
+          console.error("Database auth error:", error);
+        } else if (data) {
+          u = {
+            id: data.id,
+            email: data.email,
+            name: data.full_name,
+            role: data.role as Role,
+            staffId: data.staff_id,
+            department: data.department || "DG Office",
+            position: data.position || "Staff",
+            avatar: data.passport || undefined,
+          };
+        }
+      } catch (err) {
+        console.error("Database auth exception, falling back to seed users:", err);
+      }
     }
+
+    // Fallback/Mock lookup
+    if (!u) {
+      const found = DEMO_USERS.find(
+        (x) =>
+          x.email.toLowerCase() === emailOrId.toLowerCase() ||
+          x.staffId.toLowerCase() === emailOrId.toLowerCase(),
+      );
+      if (!found) return { ok: false, error: "Account not found. Use a valid staff email or ID." };
+      u = found;
+    }
+
+    // Verify role locking
+    // Only super_admin can login as any role; everyone else MUST match their assigned role.
+    if (role && u.role !== role && u.role !== "super_admin") {
+      return {
+        ok: false,
+        error: `Selected role (${role}) does not match this account's assigned role (${u.role}).`,
+      };
+    }
+
     localStorage.setItem(SESSION_KEY, JSON.stringify(u));
     setUser(u);
     return { ok: true, user: u };

@@ -39,12 +39,15 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    console.log("src/server.ts fetch incoming URL:", request.url);
+    console.log("src/server.ts fetch headers:", JSON.stringify(Object.fromEntries(request.headers.entries())));
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
+      console.log("src/server.ts handler.fetch response status:", response.status);
       return await normalizeCatastrophicSsrResponse(response);
     } catch (error) {
-      console.error(error);
+      console.error("src/server.ts caught error:", error);
       return new Response(renderErrorPage(), {
         status: 500,
         headers: { "content-type": "text/html; charset=utf-8" },

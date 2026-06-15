@@ -9,12 +9,27 @@ import { FileDown } from "lucide-react";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 
+import { useAuth } from "@/lib/auth";
+
 export const Route = createFileRoute("/nominal-roll")({ component: NominalRollPage });
 
 function NominalRollPage() {
+  const { user } = useAuth();
   const [staff] = useCollection("staff");
   const [dept, setDept] = useState("all");
   const [grade, setGrade] = useState("all");
+
+  const isRestricted = ["staff", "adhoc"].includes(user?.role || "");
+
+  if (isRestricted) {
+    return (
+      <AppShell title="Nominal Roll">
+        <Card className="p-6 text-center text-rose-600 bg-rose-50 border-rose-200">
+          Access Denied. You do not have permissions to view the GDU Nominal Roll.
+        </Card>
+      </AppShell>
+    );
+  }
 
   const grades = Array.from(new Set(staff.map((s) => s.gradeLevel))).sort();
   const list = useMemo(() => staff.filter((s) =>

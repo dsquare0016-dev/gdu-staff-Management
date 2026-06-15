@@ -21,7 +21,11 @@ function AnnouncementsPage() {
   const [anns, setAnns] = useCollection("announcements");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ title: "", body: "" });
-  const canPublish = CAN_PUBLISH.includes(user!.role);
+  const canPublish = user ? CAN_PUBLISH.includes(user.role) : false;
+
+  if (!user) {
+    return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Loading…</div>;
+  }
 
   const create = () => {
     setAnns([{ id: uid(), title: form.title, body: form.body, audience: "All", pinned: false, published: true, createdAt: new Date().toISOString() }, ...anns]);

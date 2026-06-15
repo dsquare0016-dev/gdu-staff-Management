@@ -1,25 +1,31 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
 import { useCollection, uid } from "@/lib/store";
+import { useAuth } from "@/lib/auth";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
-import { Calendar, CheckCircle2, Clock, XCircle, FileDown } from "lucide-react";
+import { Calendar, CheckCircle2, Clock, XCircle, FileDown, Lock } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 
 export const Route = createFileRoute("/attendance")({ component: AttendancePage });
 
+const ADMIN_EDIT_ROLES = ["super_admin", "admin", "ict"] as const;
+
 function AttendancePage() {
+  const { user } = useAuth();
   const [staff] = useCollection("staff");
   const [attendance, setAttendance] = useCollection("attendance");
   const [staffId, setStaffId] = useState(staff[0]?.staffId ?? "");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [status, setStatus] = useState<"Present" | "Late" | "Absent">("Present");
+  const canEdit = ADMIN_EDIT_ROLES.includes(user!.role as any);
 
   const mark = () => {
+    if (!canEdit) { toast.error("Only Admin / ICT / Super Admin can edit attendance."); return; }
     if (attendance.find((a) => a.staffId === staffId && a.date === date)) {
       toast.error("Already marked for this staff on this date"); return;
     }
@@ -49,7 +55,12 @@ function AttendancePage() {
 
   return (
     <AppShell title="Attendance Management">
-      <Card className="p-4 mb-4 grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+      {!canEdit && (
+        <Card className="p-3 mb-4 border-amber-400/40 bg-amber-50 text-amber-900 text-sm flex items-center gap-2">
+          <Lock className="size-4" /> Attendance records are read-only for your role. Only Admin / ICT / Super Admin can edit.
+        </Card>
+      )}
+      <Card className={`p-4 mb-4 grid grid-cols-1 md:grid-cols-5 gap-3 items-end ${!canEdit ? "opacity-60 pointer-events-none" : ""}`}>
         <div className="md:col-span-2">
           <label className="text-xs text-muted-foreground">Staff</label>
           <Select value={staffId} onValueChange={setStaffId}>
@@ -66,7 +77,7 @@ function AttendancePage() {
             <SelectContent><SelectItem value="Present">Present</SelectItem><SelectItem value="Late">Late</SelectItem><SelectItem value="Absent">Absent</SelectItem></SelectContent>
           </Select>
         </div>
-        <Button onClick={mark} className="bg-navy text-navy-foreground hover:bg-navy/90"><Calendar className="size-4 mr-2" />Mark</Button>
+        <Button onClick={mark} disabled={!canEdit} className="bg-navy text-navy-foreground hover:bg-navy/90"><Calendar className="size-4 mr-2" />Mark</Button>
       </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

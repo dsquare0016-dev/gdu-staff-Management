@@ -34,7 +34,7 @@ const NAV: { to: string; label: string; icon: any; perm?: string }[] = [
   { to: "/organogram", label: "Organogram", icon: Network },
   { to: "/reports", label: "Reports & Analytics", icon: BarChart3, perm: "view_reports" },
   { to: "/profile", label: "Profile", icon: UserCircle },
-  { to: "/settings", label: "Settings", icon: Settings, perm: "manage_settings" },
+  { to: "/settings", label: "Settings", icon: Settings },
   { to: "/audit-logs", label: "Audit Logs", icon: FileText, perm: "manage_settings" },
   { to: "/verify", label: "Public Verification", icon: BadgeCheck },
 ];

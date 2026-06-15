@@ -178,19 +178,25 @@ function StaffPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+        {editing && <StaffFormDialog title="Edit staff" initial={editing} onSubmit={saveEdit} submitLabel="Save changes" />}
+      </Dialog>
     </AppShell>
   );
 }
 
-function AddStaffDialog({ onSubmit }: { onSubmit: (d: Partial<Staff>) => void }) {
-  const [data, setData] = useState<Partial<Staff>>({});
+function StaffFormDialog({ title, initial, onSubmit, submitLabel }: { title: string; initial?: Partial<Staff>; onSubmit: (d: Partial<Staff>) => void; submitLabel: string }) {
+  const [data, setData] = useState<Partial<Staff>>(initial ?? {});
   return (
     <DialogContent className="max-w-xl">
-      <DialogHeader><DialogTitle>Add new staff</DialogTitle></DialogHeader>
-      <div className="grid grid-cols-2 gap-3">
+      <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
+      <div className="grid grid-cols-2 gap-3 max-h-[60vh] overflow-y-auto pr-1">
         {[
           ["fullName","Full name"],["email","Email"],["phone","Phone"],["position","Position"],
           ["rank","Rank"],["gradeLevel","Grade level"],["step","Step"],["qualification","Qualification"],
+          ["state","State"],["lga","LGA"],["nextOfKin","Next of kin"],["dob","Date of birth"],
+          ["accountName","Account name"],["bankName","Bank"],["accountNumber","Account number"],
         ].map(([k, label]) => (
           <div key={k}><Label className="text-xs">{label}</Label><Input value={(data as any)[k] ?? ""} onChange={(e) => setData({ ...data, [k]: e.target.value })} /></div>
         ))}
@@ -200,8 +206,18 @@ function AddStaffDialog({ onSubmit }: { onSubmit: (d: Partial<Staff>) => void })
             <SelectContent>{DEPARTMENTS.map((d) => <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>)}</SelectContent>
           </Select>
         </div>
+        <div className="col-span-2"><Label className="text-xs">Role</Label>
+          <Select value={data.role} onValueChange={(v) => setData({ ...data, role: v as Role })}>
+            <SelectTrigger><SelectValue placeholder="Select role" /></SelectTrigger>
+            <SelectContent>{ROLES_LIST.map((r) => <SelectItem key={r.role} value={r.role}>{r.label}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
       </div>
-      <DialogFooter><Button onClick={() => onSubmit(data)} className="bg-navy text-navy-foreground">Add staff</Button></DialogFooter>
+      <DialogFooter><Button onClick={() => onSubmit(data)} className="bg-navy text-navy-foreground">{submitLabel}</Button></DialogFooter>
     </DialogContent>
   );
+}
+
+function AddStaffDialog({ onSubmit }: { onSubmit: (d: Partial<Staff>) => void }) {
+  return <StaffFormDialog title="Add new staff" onSubmit={onSubmit} submitLabel="Add staff" />;
 }

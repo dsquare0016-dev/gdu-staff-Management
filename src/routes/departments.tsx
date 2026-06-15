@@ -1,31 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
-import { useCollection, uid } from "@/lib/store";
+import { useCollection } from "@/lib/store";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Building2 } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
+import { Building2 } from "lucide-react";
 
 export const Route = createFileRoute("/departments")({ component: DepartmentsPage });
 
 function DepartmentsPage() {
-  const [depts, setDepts] = useCollection("departments");
-  const [name, setName] = useState("");
-
-  const add = () => {
-    if (!name) return;
-    setDepts([{ id: uid(), name, head: "—", description: "", staffCount: 0, status: "Active" }, ...depts]);
-    setName(""); toast.success("Department added");
-  };
+  const [depts] = useCollection("departments");
 
   return (
     <AppShell title="Departments">
-      <Card className="p-4 mb-4 flex gap-2">
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="New department name" />
-        <Button onClick={add} className="bg-navy text-navy-foreground hover:bg-navy/90"><Plus className="size-4 mr-2" />Add</Button>
+      <Card className="p-3 mb-4 text-xs text-muted-foreground bg-muted/30">
+        Departments are read-only. Structural changes are managed at the Government Delivery Unit level.
       </Card>
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {depts.map((d) => (

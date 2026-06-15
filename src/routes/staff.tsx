@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
 import { useCollection, uid } from "@/lib/store";
+import { useAuth } from "@/lib/auth";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,13 @@ import type { Staff, Role } from "@/lib/types";
 
 export const Route = createFileRoute("/staff")({ component: StaffPage });
 
+// Roles who can see the FULL staff list and perform CRUD.
+const FULL_ACCESS = ["super_admin", "admin", "dg", "ict", "technical_assistant"] as const;
+// Roles who can reassign roles / permissions.
+const CAN_REASSIGN_ROLES = ["super_admin", "ict", "dg", "technical_assistant"] as const;
+
 function StaffPage() {
+  const { user } = useAuth();
   const [staff, setStaff] = useCollection("staff");
   const [q, setQ] = useState("");
   const [dept, setDept] = useState("all");
@@ -26,12 +33,18 @@ function StaffPage() {
   const [editing, setEditing] = useState<Staff | null>(null);
   const [adding, setAdding] = useState(false);
 
-  const filtered = useMemo(() => staff.filter((s) =>
+  const hasFullAccess = FULL_ACCESS.includes(user!.role as any);
+  const canReassignRoles = CAN_REASSIGN_ROLES.includes(user!.role as any);
+
+  // Non-privileged users only see their own record.
+  const scoped = hasFullAccess ? staff : staff.filter((s) => s.staffId === user!.staffId);
+
+  const filtered = useMemo(() => scoped.filter((s) =>
     (q === "" || s.fullName.toLowerCase().includes(q.toLowerCase()) || s.staffId.toLowerCase().includes(q.toLowerCase())) &&
     (dept === "all" || s.department === dept) &&
     (role === "all" || s.role === role) &&
     (status === "all" || s.status === status)
-  ), [staff, q, dept, role, status]);
+  ), [scoped, q, dept, role, status]);
 
   const addStaff = (data: Partial<Staff>) => {
     const newS: Staff = {
@@ -83,30 +96,37 @@ function StaffPage() {
   };
 
   return (
-    <AppShell title="Staff Management">
-      <Card className="p-4 mb-4">
-        <div className="flex flex-col lg:flex-row gap-2 lg:items-center">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or staff ID…" className="pl-9" />
+    <AppShell title={hasFullAccess ? "Staff Management" : "My Staff Record"}>
+      {!hasFullAccess && (
+        <Card className="p-3 mb-4 text-xs text-muted-foreground bg-muted/30">
+          You can only view your own staff record. Contact Admin or ICT for changes.
+        </Card>
+      )}
+      {hasFullAccess && (
+        <Card className="p-4 mb-4">
+          <div className="flex flex-col lg:flex-row gap-2 lg:items-center">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or staff ID…" className="pl-9" />
+            </div>
+            <Select value={dept} onValueChange={setDept}><SelectTrigger className="w-48"><SelectValue placeholder="Department" /></SelectTrigger>
+              <SelectContent><SelectItem value="all">All Departments</SelectItem>{DEPARTMENTS.map((d) => <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>)}</SelectContent>
+            </Select>
+            <Select value={role} onValueChange={setRole}><SelectTrigger className="w-40"><SelectValue placeholder="Role" /></SelectTrigger>
+              <SelectContent><SelectItem value="all">All Roles</SelectItem>{ROLES_LIST.map((r) => <SelectItem key={r.role} value={r.role}>{r.label}</SelectItem>)}</SelectContent>
+            </Select>
+            <Select value={status} onValueChange={setStatus}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="all">All Status</SelectItem><SelectItem value="Active">Active</SelectItem><SelectItem value="Inactive">Inactive</SelectItem></SelectContent>
+            </Select>
+            <Button variant="outline" onClick={() => toast.info("PDF export (demo)")}><FileDown className="size-4 mr-2" />PDF</Button>
+            <Button variant="outline" onClick={() => toast.info("Excel export (demo)")}><FileDown className="size-4 mr-2" />Excel</Button>
+            <Dialog open={adding} onOpenChange={setAdding}>
+              <DialogTrigger asChild><Button className="bg-navy text-navy-foreground hover:bg-navy/90"><Plus className="size-4 mr-2" />Add Staff</Button></DialogTrigger>
+              <AddStaffDialog onSubmit={addStaff} canReassignRoles={canReassignRoles} />
+            </Dialog>
           </div>
-          <Select value={dept} onValueChange={setDept}><SelectTrigger className="w-48"><SelectValue placeholder="Department" /></SelectTrigger>
-            <SelectContent><SelectItem value="all">All Departments</SelectItem>{DEPARTMENTS.map((d) => <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>)}</SelectContent>
-          </Select>
-          <Select value={role} onValueChange={setRole}><SelectTrigger className="w-40"><SelectValue placeholder="Role" /></SelectTrigger>
-            <SelectContent><SelectItem value="all">All Roles</SelectItem>{ROLES_LIST.map((r) => <SelectItem key={r.role} value={r.role}>{r.label}</SelectItem>)}</SelectContent>
-          </Select>
-          <Select value={status} onValueChange={setStatus}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="all">All Status</SelectItem><SelectItem value="Active">Active</SelectItem><SelectItem value="Inactive">Inactive</SelectItem></SelectContent>
-          </Select>
-          <Button variant="outline" onClick={() => toast.info("PDF export (demo)")}><FileDown className="size-4 mr-2" />PDF</Button>
-          <Button variant="outline" onClick={() => toast.info("Excel export (demo)")}><FileDown className="size-4 mr-2" />Excel</Button>
-          <Dialog open={adding} onOpenChange={setAdding}>
-            <DialogTrigger asChild><Button className="bg-navy text-navy-foreground hover:bg-navy/90"><Plus className="size-4 mr-2" />Add Staff</Button></DialogTrigger>
-            <AddStaffDialog onSubmit={addStaff} />
-          </Dialog>
-        </div>
-      </Card>
+        </Card>
+      )}
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
@@ -132,9 +152,9 @@ function StaffPage() {
                   <td className="p-3"><Badge className={s.status === "Active" ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20" : "bg-rose-500/15 text-rose-700"}>{s.status}</Badge></td>
                   <td className="p-3 text-right">
                     <Button variant="ghost" size="icon" onClick={() => setViewing(s)} title="View"><Eye className="size-4" /></Button>
-                    <Button variant="ghost" size="icon" onClick={() => setEditing(s)} title="Edit"><Pencil className="size-4" /></Button>
-                    <Button variant="ghost" size="icon" onClick={() => toggleStatus(s)} title="Toggle status"><UserMinus className="size-4" /></Button>
-                    <Button variant="ghost" size="icon" onClick={() => deleteStaff(s)} title="Delete"><Trash2 className="size-4 text-rose-600" /></Button>
+                    {hasFullAccess && <Button variant="ghost" size="icon" onClick={() => setEditing(s)} title="Edit"><Pencil className="size-4" /></Button>}
+                    {hasFullAccess && <Button variant="ghost" size="icon" onClick={() => toggleStatus(s)} title="Toggle status"><UserMinus className="size-4" /></Button>}
+                    {hasFullAccess && user!.role === "super_admin" && <Button variant="ghost" size="icon" onClick={() => deleteStaff(s)} title="Delete"><Trash2 className="size-4 text-rose-600" /></Button>}
                   </td>
                 </tr>
               ))}
@@ -180,13 +200,13 @@ function StaffPage() {
       </Dialog>
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
-        {editing && <StaffFormDialog title="Edit staff" initial={editing} onSubmit={saveEdit} submitLabel="Save changes" />}
+        {editing && <StaffFormDialog title="Edit staff" initial={editing} onSubmit={saveEdit} submitLabel="Save changes" canReassignRoles={canReassignRoles} />}
       </Dialog>
     </AppShell>
   );
 }
 
-function StaffFormDialog({ title, initial, onSubmit, submitLabel }: { title: string; initial?: Partial<Staff>; onSubmit: (d: Partial<Staff>) => void; submitLabel: string }) {
+function StaffFormDialog({ title, initial, onSubmit, submitLabel, canReassignRoles = false }: { title: string; initial?: Partial<Staff>; onSubmit: (d: Partial<Staff>) => void; submitLabel: string; canReassignRoles?: boolean }) {
   const [data, setData] = useState<Partial<Staff>>(initial ?? {});
   return (
     <DialogContent className="max-w-xl">
@@ -206,8 +226,9 @@ function StaffFormDialog({ title, initial, onSubmit, submitLabel }: { title: str
             <SelectContent>{DEPARTMENTS.map((d) => <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>)}</SelectContent>
           </Select>
         </div>
-        <div className="col-span-2"><Label className="text-xs">Role</Label>
-          <Select value={data.role} onValueChange={(v) => setData({ ...data, role: v as Role })}>
+        <div className="col-span-2">
+          <Label className="text-xs">Role {!canReassignRoles && <span className="text-muted-foreground">(only Super Admin / ICT / DG / TA can reassign)</span>}</Label>
+          <Select value={data.role} onValueChange={(v) => setData({ ...data, role: v as Role })} disabled={!canReassignRoles}>
             <SelectTrigger><SelectValue placeholder="Select role" /></SelectTrigger>
             <SelectContent>{ROLES_LIST.map((r) => <SelectItem key={r.role} value={r.role}>{r.label}</SelectItem>)}</SelectContent>
           </Select>
@@ -218,6 +239,6 @@ function StaffFormDialog({ title, initial, onSubmit, submitLabel }: { title: str
   );
 }
 
-function AddStaffDialog({ onSubmit }: { onSubmit: (d: Partial<Staff>) => void }) {
-  return <StaffFormDialog title="Add new staff" onSubmit={onSubmit} submitLabel="Add staff" />;
+function AddStaffDialog({ onSubmit, canReassignRoles }: { onSubmit: (d: Partial<Staff>) => void; canReassignRoles: boolean }) {
+  return <StaffFormDialog title="Add new staff" onSubmit={onSubmit} submitLabel="Add staff" canReassignRoles={canReassignRoles} />;
 }

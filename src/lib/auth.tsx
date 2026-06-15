@@ -33,7 +33,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         x.staffId.toLowerCase() === emailOrId.toLowerCase(),
     );
     if (!u) return { ok: false, error: "Account not found. Use a demo account." };
-    if (role && u.role !== role) return { ok: false, error: "Selected role does not match this account." };
+    // Super Admin can sign in under any role; everyone else must match their assigned role.
+    if (role && u.role !== role && u.role !== "super_admin") {
+      return { ok: false, error: "Selected role does not match this account. Pick the role this account is assigned to." };
+    }
     localStorage.setItem(SESSION_KEY, JSON.stringify(u));
     setUser(u);
     return { ok: true, user: u };

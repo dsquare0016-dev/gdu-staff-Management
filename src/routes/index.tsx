@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Mail, Lock, Eye, EyeOff, Shield, Star, Sparkles } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, Shield, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/lib/auth";
+import { useBranding } from "@/lib/branding";
 import { ROLES_LIST, DEMO_USERS, DEMO_PASSWORD } from "@/lib/mock/seed";
 import type { Role } from "@/lib/types";
 import { toast } from "sonner";
@@ -25,6 +26,7 @@ export const Route = createFileRoute("/")({
 
 function LoginPage() {
   const { user, login } = useAuth();
+  const { branding } = useBranding();
   const navigate = useNavigate();
   const [role, setRole] = useState<Role>("staff");
   const [email, setEmail] = useState("");
@@ -63,35 +65,33 @@ function LoginPage() {
         <div className="absolute inset-0 opacity-[0.08]" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.4) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.4) 1px, transparent 1px)", backgroundSize: "40px 40px" }} />
 
         <div className="relative z-10 flex items-center gap-3">
-          <div className="size-12 rounded-2xl gradient-gold flex items-center justify-center text-navy font-bold text-xl shadow-[var(--shadow-gold)]">G</div>
+          <img src={branding.gduLogoUrl} alt="GDU" className="size-12 rounded-full object-contain bg-white/5 ring-2 ring-gold/60" />
           <div>
             <div className="text-sm font-semibold tracking-wide">Government Delivery Unit</div>
-            <div className="text-[10px] uppercase tracking-[0.2em] text-gold">Kogi State Government</div>
+            <div className="text-[10px] uppercase tracking-[0.2em] text-gold">{branding.tagline}</div>
           </div>
         </div>
 
         <div className="relative z-10">
-          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }} className="flex gap-4 mb-8">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className={`size-16 rounded-full border-4 border-gold/70 bg-white/10 backdrop-blur flex items-center justify-center ${i === 2 ? "size-20" : ""}`}>
-                <Shield className="size-6 text-gold" />
-              </div>
-            ))}
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }} className="flex items-end justify-start gap-6 mb-10">
+            <img src={branding.nigeriaCoatUrl} alt="Coat of Arms of Nigeria" className="size-20 rounded-full object-contain bg-white p-1.5 ring-4 ring-gold/70 shadow-xl" />
+            <img src={branding.kogiSealUrl} alt="Kogi State Seal" className="size-28 rounded-full object-contain bg-white p-1.5 ring-4 ring-gold/80 shadow-2xl -translate-y-2" />
+            <img src={branding.gduLogoUrl} alt="GDU Logo" className="size-20 rounded-full object-contain bg-white p-1.5 ring-4 ring-gold/70 shadow-xl" />
           </motion.div>
-          <h1 className="font-display text-4xl xl:text-5xl font-extrabold leading-tight">
-            GOVERNMENT DELIVERY<br />UNIT <span className="text-gold">(GDU)</span>
+          <h1 className="font-display text-4xl xl:text-5xl font-extrabold leading-tight uppercase">
+            {branding.heroTitle}
           </h1>
-          <div className="mt-3 text-gold tracking-[0.3em] text-xs font-semibold">KOGI STATE GOVERNMENT</div>
+          <div className="mt-3 text-gold tracking-[0.3em] text-xs font-semibold uppercase">{branding.heroSubtitle}</div>
           <div className="mt-8 flex items-center gap-4 text-xs">
             <div className="flex-1 h-px bg-gold/40" />
             <Star className="size-3 text-gold fill-gold" />
             <div className="flex-1 h-px bg-gold/40" />
           </div>
-          <p className="mt-4 italic text-white/80 text-sm">…Confluence of Opportunities</p>
+          <p className="mt-4 italic text-white/80 text-sm">{branding.motto}</p>
         </div>
 
         <div className="relative z-10 text-[11px] text-white/60">
-          © {new Date().getFullYear()} Kogi State Government. All rights reserved.
+          © {new Date().getFullYear()} {branding.tagline}. All rights reserved.
         </div>
       </div>
 
@@ -99,10 +99,8 @@ function LoginPage() {
       <div className="flex items-center justify-center p-6 lg:p-12 bg-background">
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md">
           <div className="text-center mb-8">
-            <div className="mx-auto size-16 rounded-full gradient-gold flex items-center justify-center text-navy mb-4 shadow-[var(--shadow-gold)]">
-              <Sparkles className="size-7" />
-            </div>
-            <h2 className="text-2xl font-bold font-display">GDU Staff Login</h2>
+            <img src={branding.gduLogoUrl} alt="GDU" className="mx-auto size-20 rounded-full object-contain bg-white p-1 ring-2 ring-gold/60 shadow-[var(--shadow-gold)] mb-4" />
+            <h2 className="text-2xl font-bold font-display">GDU staff Login section</h2>
             <p className="text-sm text-muted-foreground mt-2">Access and manage the Government Delivery Unit administration system.</p>
           </div>
 

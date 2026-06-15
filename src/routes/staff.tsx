@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Search, Plus, FileDown, Eye, UserMinus, Pencil, QrCode } from "lucide-react";
+import { Search, Plus, FileDown, Eye, UserMinus, Pencil, QrCode, Trash2 } from "lucide-react";
 import { DEPARTMENTS, ROLES_LIST } from "@/lib/mock/seed";
 import { toast } from "sonner";
 import type { Staff, Role } from "@/lib/types";
@@ -23,6 +23,7 @@ function StaffPage() {
   const [role, setRole] = useState("all");
   const [status, setStatus] = useState("all");
   const [viewing, setViewing] = useState<Staff | null>(null);
+  const [editing, setEditing] = useState<Staff | null>(null);
   const [adding, setAdding] = useState(false);
 
   const filtered = useMemo(() => staff.filter((s) =>
@@ -66,6 +67,19 @@ function StaffPage() {
   const toggleStatus = (s: Staff) => {
     setStaff(staff.map((x) => x.id === s.id ? { ...x, status: x.status === "Active" ? "Inactive" : "Active" } : x));
     toast.success(`${s.fullName} ${s.status === "Active" ? "deactivated" : "activated"}`);
+  };
+
+  const saveEdit = (data: Partial<Staff>) => {
+    if (!editing) return;
+    setStaff(staff.map((x) => x.id === editing.id ? { ...x, ...data } as Staff : x));
+    toast.success("Staff updated");
+    setEditing(null);
+  };
+
+  const deleteStaff = (s: Staff) => {
+    if (!confirm(`Delete ${s.fullName}? This cannot be undone.`)) return;
+    setStaff(staff.filter((x) => x.id !== s.id));
+    toast.success("Staff deleted");
   };
 
   return (
@@ -117,9 +131,10 @@ function StaffPage() {
                   <td className="p-3"><Badge variant="outline">{ROLES_LIST.find(r => r.role === s.role)?.label ?? s.role}</Badge></td>
                   <td className="p-3"><Badge className={s.status === "Active" ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20" : "bg-rose-500/15 text-rose-700"}>{s.status}</Badge></td>
                   <td className="p-3 text-right">
-                    <Button variant="ghost" size="icon" onClick={() => setViewing(s)}><Eye className="size-4" /></Button>
-                    <Button variant="ghost" size="icon" onClick={() => toast.info("Edit (demo)")}><Pencil className="size-4" /></Button>
-                    <Button variant="ghost" size="icon" onClick={() => toggleStatus(s)}><UserMinus className="size-4" /></Button>
+                    <Button variant="ghost" size="icon" onClick={() => setViewing(s)} title="View"><Eye className="size-4" /></Button>
+                    <Button variant="ghost" size="icon" onClick={() => setEditing(s)} title="Edit"><Pencil className="size-4" /></Button>
+                    <Button variant="ghost" size="icon" onClick={() => toggleStatus(s)} title="Toggle status"><UserMinus className="size-4" /></Button>
+                    <Button variant="ghost" size="icon" onClick={() => deleteStaff(s)} title="Delete"><Trash2 className="size-4 text-rose-600" /></Button>
                   </td>
                 </tr>
               ))}
@@ -163,19 +178,25 @@ function StaffPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+        {editing && <StaffFormDialog title="Edit staff" initial={editing} onSubmit={saveEdit} submitLabel="Save changes" />}
+      </Dialog>
     </AppShell>
   );
 }
 
-function AddStaffDialog({ onSubmit }: { onSubmit: (d: Partial<Staff>) => void }) {
-  const [data, setData] = useState<Partial<Staff>>({});
+function StaffFormDialog({ title, initial, onSubmit, submitLabel }: { title: string; initial?: Partial<Staff>; onSubmit: (d: Partial<Staff>) => void; submitLabel: string }) {
+  const [data, setData] = useState<Partial<Staff>>(initial ?? {});
   return (
     <DialogContent className="max-w-xl">
-      <DialogHeader><DialogTitle>Add new staff</DialogTitle></DialogHeader>
-      <div className="grid grid-cols-2 gap-3">
+      <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
+      <div className="grid grid-cols-2 gap-3 max-h-[60vh] overflow-y-auto pr-1">
         {[
           ["fullName","Full name"],["email","Email"],["phone","Phone"],["position","Position"],
           ["rank","Rank"],["gradeLevel","Grade level"],["step","Step"],["qualification","Qualification"],
+          ["state","State"],["lga","LGA"],["nextOfKin","Next of kin"],["dob","Date of birth"],
+          ["accountName","Account name"],["bankName","Bank"],["accountNumber","Account number"],
         ].map(([k, label]) => (
           <div key={k}><Label className="text-xs">{label}</Label><Input value={(data as any)[k] ?? ""} onChange={(e) => setData({ ...data, [k]: e.target.value })} /></div>
         ))}
@@ -185,8 +206,18 @@ function AddStaffDialog({ onSubmit }: { onSubmit: (d: Partial<Staff>) => void })
             <SelectContent>{DEPARTMENTS.map((d) => <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>)}</SelectContent>
           </Select>
         </div>
+        <div className="col-span-2"><Label className="text-xs">Role</Label>
+          <Select value={data.role} onValueChange={(v) => setData({ ...data, role: v as Role })}>
+            <SelectTrigger><SelectValue placeholder="Select role" /></SelectTrigger>
+            <SelectContent>{ROLES_LIST.map((r) => <SelectItem key={r.role} value={r.role}>{r.label}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
       </div>
-      <DialogFooter><Button onClick={() => onSubmit(data)} className="bg-navy text-navy-foreground">Add staff</Button></DialogFooter>
+      <DialogFooter><Button onClick={() => onSubmit(data)} className="bg-navy text-navy-foreground">{submitLabel}</Button></DialogFooter>
     </DialogContent>
   );
+}
+
+function AddStaffDialog({ onSubmit }: { onSubmit: (d: Partial<Staff>) => void }) {
+  return <StaffFormDialog title="Add new staff" onSubmit={onSubmit} submitLabel="Add staff" />;
 }

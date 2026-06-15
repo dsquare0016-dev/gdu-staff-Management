@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
 import { useCollection, uid } from "@/lib/store";
+import { useAuth } from "@/lib/auth";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,13 @@ import type { Staff, Role } from "@/lib/types";
 
 export const Route = createFileRoute("/staff")({ component: StaffPage });
 
+// Roles who can see the FULL staff list and perform CRUD.
+const FULL_ACCESS = ["super_admin", "admin", "dg", "ict", "technical_assistant"] as const;
+// Roles who can reassign roles / permissions.
+const CAN_REASSIGN_ROLES = ["super_admin", "ict", "dg", "technical_assistant"] as const;
+
 function StaffPage() {
+  const { user } = useAuth();
   const [staff, setStaff] = useCollection("staff");
   const [q, setQ] = useState("");
   const [dept, setDept] = useState("all");
@@ -26,12 +33,18 @@ function StaffPage() {
   const [editing, setEditing] = useState<Staff | null>(null);
   const [adding, setAdding] = useState(false);
 
-  const filtered = useMemo(() => staff.filter((s) =>
+  const hasFullAccess = FULL_ACCESS.includes(user!.role as any);
+  const canReassignRoles = CAN_REASSIGN_ROLES.includes(user!.role as any);
+
+  // Non-privileged users only see their own record.
+  const scoped = hasFullAccess ? staff : staff.filter((s) => s.staffId === user!.staffId);
+
+  const filtered = useMemo(() => scoped.filter((s) =>
     (q === "" || s.fullName.toLowerCase().includes(q.toLowerCase()) || s.staffId.toLowerCase().includes(q.toLowerCase())) &&
     (dept === "all" || s.department === dept) &&
     (role === "all" || s.role === role) &&
     (status === "all" || s.status === status)
-  ), [staff, q, dept, role, status]);
+  ), [scoped, q, dept, role, status]);
 
   const addStaff = (data: Partial<Staff>) => {
     const newS: Staff = {

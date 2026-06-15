@@ -200,13 +200,13 @@ function StaffPage() {
       </Dialog>
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
-        {editing && <StaffFormDialog title="Edit staff" initial={editing} onSubmit={saveEdit} submitLabel="Save changes" />}
+        {editing && <StaffFormDialog title="Edit staff" initial={editing} onSubmit={saveEdit} submitLabel="Save changes" canReassignRoles={canReassignRoles} />}
       </Dialog>
     </AppShell>
   );
 }
 
-function StaffFormDialog({ title, initial, onSubmit, submitLabel }: { title: string; initial?: Partial<Staff>; onSubmit: (d: Partial<Staff>) => void; submitLabel: string }) {
+function StaffFormDialog({ title, initial, onSubmit, submitLabel, canReassignRoles = false }: { title: string; initial?: Partial<Staff>; onSubmit: (d: Partial<Staff>) => void; submitLabel: string; canReassignRoles?: boolean }) {
   const [data, setData] = useState<Partial<Staff>>(initial ?? {});
   return (
     <DialogContent className="max-w-xl">
@@ -226,8 +226,9 @@ function StaffFormDialog({ title, initial, onSubmit, submitLabel }: { title: str
             <SelectContent>{DEPARTMENTS.map((d) => <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>)}</SelectContent>
           </Select>
         </div>
-        <div className="col-span-2"><Label className="text-xs">Role</Label>
-          <Select value={data.role} onValueChange={(v) => setData({ ...data, role: v as Role })}>
+        <div className="col-span-2">
+          <Label className="text-xs">Role {!canReassignRoles && <span className="text-muted-foreground">(only Super Admin / ICT / DG / TA can reassign)</span>}</Label>
+          <Select value={data.role} onValueChange={(v) => setData({ ...data, role: v as Role })} disabled={!canReassignRoles}>
             <SelectTrigger><SelectValue placeholder="Select role" /></SelectTrigger>
             <SelectContent>{ROLES_LIST.map((r) => <SelectItem key={r.role} value={r.role}>{r.label}</SelectItem>)}</SelectContent>
           </Select>
@@ -238,6 +239,6 @@ function StaffFormDialog({ title, initial, onSubmit, submitLabel }: { title: str
   );
 }
 
-function AddStaffDialog({ onSubmit }: { onSubmit: (d: Partial<Staff>) => void }) {
-  return <StaffFormDialog title="Add new staff" onSubmit={onSubmit} submitLabel="Add staff" />;
+function AddStaffDialog({ onSubmit, canReassignRoles }: { onSubmit: (d: Partial<Staff>) => void; canReassignRoles: boolean }) {
+  return <StaffFormDialog title="Add new staff" onSubmit={onSubmit} submitLabel="Add staff" canReassignRoles={canReassignRoles} />;
 }

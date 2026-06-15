@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Search, Plus, FileDown, Eye, UserMinus, Pencil, QrCode } from "lucide-react";
+import { Search, Plus, FileDown, Eye, UserMinus, Pencil, QrCode, Trash2 } from "lucide-react";
 import { DEPARTMENTS, ROLES_LIST } from "@/lib/mock/seed";
 import { toast } from "sonner";
 import type { Staff, Role } from "@/lib/types";
@@ -23,6 +23,7 @@ function StaffPage() {
   const [role, setRole] = useState("all");
   const [status, setStatus] = useState("all");
   const [viewing, setViewing] = useState<Staff | null>(null);
+  const [editing, setEditing] = useState<Staff | null>(null);
   const [adding, setAdding] = useState(false);
 
   const filtered = useMemo(() => staff.filter((s) =>
@@ -66,6 +67,19 @@ function StaffPage() {
   const toggleStatus = (s: Staff) => {
     setStaff(staff.map((x) => x.id === s.id ? { ...x, status: x.status === "Active" ? "Inactive" : "Active" } : x));
     toast.success(`${s.fullName} ${s.status === "Active" ? "deactivated" : "activated"}`);
+  };
+
+  const saveEdit = (data: Partial<Staff>) => {
+    if (!editing) return;
+    setStaff(staff.map((x) => x.id === editing.id ? { ...x, ...data } as Staff : x));
+    toast.success("Staff updated");
+    setEditing(null);
+  };
+
+  const deleteStaff = (s: Staff) => {
+    if (!confirm(`Delete ${s.fullName}? This cannot be undone.`)) return;
+    setStaff(staff.filter((x) => x.id !== s.id));
+    toast.success("Staff deleted");
   };
 
   return (

@@ -131,9 +131,10 @@ function StaffPage() {
                   <td className="p-3"><Badge variant="outline">{ROLES_LIST.find(r => r.role === s.role)?.label ?? s.role}</Badge></td>
                   <td className="p-3"><Badge className={s.status === "Active" ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20" : "bg-rose-500/15 text-rose-700"}>{s.status}</Badge></td>
                   <td className="p-3 text-right">
-                    <Button variant="ghost" size="icon" onClick={() => setViewing(s)}><Eye className="size-4" /></Button>
-                    <Button variant="ghost" size="icon" onClick={() => toast.info("Edit (demo)")}><Pencil className="size-4" /></Button>
-                    <Button variant="ghost" size="icon" onClick={() => toggleStatus(s)}><UserMinus className="size-4" /></Button>
+                    <Button variant="ghost" size="icon" onClick={() => setViewing(s)} title="View"><Eye className="size-4" /></Button>
+                    <Button variant="ghost" size="icon" onClick={() => setEditing(s)} title="Edit"><Pencil className="size-4" /></Button>
+                    <Button variant="ghost" size="icon" onClick={() => toggleStatus(s)} title="Toggle status"><UserMinus className="size-4" /></Button>
+                    <Button variant="ghost" size="icon" onClick={() => deleteStaff(s)} title="Delete"><Trash2 className="size-4 text-rose-600" /></Button>
                   </td>
                 </tr>
               ))}

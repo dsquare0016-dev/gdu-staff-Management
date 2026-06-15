@@ -9,8 +9,122 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as VerifyRouteImport } from './routes/verify'
+import { Route as StaffRouteImport } from './routes/staff'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as RolesRouteImport } from './routes/roles'
+import { Route as ReportsRouteImport } from './routes/reports'
+import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as OrganogramRouteImport } from './routes/organogram'
+import { Route as NotificationsRouteImport } from './routes/notifications'
+import { Route as NominalRollRouteImport } from './routes/nominal-roll'
+import { Route as MaintenanceRouteImport } from './routes/maintenance'
+import { Route as HelpdeskRouteImport } from './routes/helpdesk'
+import { Route as DocumentsRouteImport } from './routes/documents'
+import { Route as DepartmentsRouteImport } from './routes/departments'
+import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as ChatRouteImport } from './routes/chat'
+import { Route as AuditLogsRouteImport } from './routes/audit-logs'
+import { Route as AttendanceRouteImport } from './routes/attendance'
+import { Route as AnnouncementsRouteImport } from './routes/announcements'
+import { Route as AllowanceRouteImport } from './routes/allowance'
 import { Route as IndexRouteImport } from './routes/index'
 
+const VerifyRoute = VerifyRouteImport.update({
+  id: '/verify',
+  path: '/verify',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffRoute = StaffRouteImport.update({
+  id: '/staff',
+  path: '/staff',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RolesRoute = RolesRouteImport.update({
+  id: '/roles',
+  path: '/roles',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReportsRoute = ReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrganogramRoute = OrganogramRouteImport.update({
+  id: '/organogram',
+  path: '/organogram',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NotificationsRoute = NotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NominalRollRoute = NominalRollRouteImport.update({
+  id: '/nominal-roll',
+  path: '/nominal-roll',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MaintenanceRoute = MaintenanceRouteImport.update({
+  id: '/maintenance',
+  path: '/maintenance',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HelpdeskRoute = HelpdeskRouteImport.update({
+  id: '/helpdesk',
+  path: '/helpdesk',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocumentsRoute = DocumentsRouteImport.update({
+  id: '/documents',
+  path: '/documents',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DepartmentsRoute = DepartmentsRouteImport.update({
+  id: '/departments',
+  path: '/departments',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChatRoute = ChatRouteImport.update({
+  id: '/chat',
+  path: '/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuditLogsRoute = AuditLogsRouteImport.update({
+  id: '/audit-logs',
+  path: '/audit-logs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AttendanceRoute = AttendanceRouteImport.update({
+  id: '/attendance',
+  path: '/attendance',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AnnouncementsRoute = AnnouncementsRouteImport.update({
+  id: '/announcements',
+  path: '/announcements',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AllowanceRoute = AllowanceRouteImport.update({
+  id: '/allowance',
+  path: '/allowance',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -19,28 +133,298 @@ const IndexRoute = IndexRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/allowance': typeof AllowanceRoute
+  '/announcements': typeof AnnouncementsRoute
+  '/attendance': typeof AttendanceRoute
+  '/audit-logs': typeof AuditLogsRoute
+  '/chat': typeof ChatRoute
+  '/dashboard': typeof DashboardRoute
+  '/departments': typeof DepartmentsRoute
+  '/documents': typeof DocumentsRoute
+  '/helpdesk': typeof HelpdeskRoute
+  '/maintenance': typeof MaintenanceRoute
+  '/nominal-roll': typeof NominalRollRoute
+  '/notifications': typeof NotificationsRoute
+  '/organogram': typeof OrganogramRoute
+  '/profile': typeof ProfileRoute
+  '/reports': typeof ReportsRoute
+  '/roles': typeof RolesRoute
+  '/settings': typeof SettingsRoute
+  '/staff': typeof StaffRoute
+  '/verify': typeof VerifyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/allowance': typeof AllowanceRoute
+  '/announcements': typeof AnnouncementsRoute
+  '/attendance': typeof AttendanceRoute
+  '/audit-logs': typeof AuditLogsRoute
+  '/chat': typeof ChatRoute
+  '/dashboard': typeof DashboardRoute
+  '/departments': typeof DepartmentsRoute
+  '/documents': typeof DocumentsRoute
+  '/helpdesk': typeof HelpdeskRoute
+  '/maintenance': typeof MaintenanceRoute
+  '/nominal-roll': typeof NominalRollRoute
+  '/notifications': typeof NotificationsRoute
+  '/organogram': typeof OrganogramRoute
+  '/profile': typeof ProfileRoute
+  '/reports': typeof ReportsRoute
+  '/roles': typeof RolesRoute
+  '/settings': typeof SettingsRoute
+  '/staff': typeof StaffRoute
+  '/verify': typeof VerifyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/allowance': typeof AllowanceRoute
+  '/announcements': typeof AnnouncementsRoute
+  '/attendance': typeof AttendanceRoute
+  '/audit-logs': typeof AuditLogsRoute
+  '/chat': typeof ChatRoute
+  '/dashboard': typeof DashboardRoute
+  '/departments': typeof DepartmentsRoute
+  '/documents': typeof DocumentsRoute
+  '/helpdesk': typeof HelpdeskRoute
+  '/maintenance': typeof MaintenanceRoute
+  '/nominal-roll': typeof NominalRollRoute
+  '/notifications': typeof NotificationsRoute
+  '/organogram': typeof OrganogramRoute
+  '/profile': typeof ProfileRoute
+  '/reports': typeof ReportsRoute
+  '/roles': typeof RolesRoute
+  '/settings': typeof SettingsRoute
+  '/staff': typeof StaffRoute
+  '/verify': typeof VerifyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/allowance'
+    | '/announcements'
+    | '/attendance'
+    | '/audit-logs'
+    | '/chat'
+    | '/dashboard'
+    | '/departments'
+    | '/documents'
+    | '/helpdesk'
+    | '/maintenance'
+    | '/nominal-roll'
+    | '/notifications'
+    | '/organogram'
+    | '/profile'
+    | '/reports'
+    | '/roles'
+    | '/settings'
+    | '/staff'
+    | '/verify'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/allowance'
+    | '/announcements'
+    | '/attendance'
+    | '/audit-logs'
+    | '/chat'
+    | '/dashboard'
+    | '/departments'
+    | '/documents'
+    | '/helpdesk'
+    | '/maintenance'
+    | '/nominal-roll'
+    | '/notifications'
+    | '/organogram'
+    | '/profile'
+    | '/reports'
+    | '/roles'
+    | '/settings'
+    | '/staff'
+    | '/verify'
+  id:
+    | '__root__'
+    | '/'
+    | '/allowance'
+    | '/announcements'
+    | '/attendance'
+    | '/audit-logs'
+    | '/chat'
+    | '/dashboard'
+    | '/departments'
+    | '/documents'
+    | '/helpdesk'
+    | '/maintenance'
+    | '/nominal-roll'
+    | '/notifications'
+    | '/organogram'
+    | '/profile'
+    | '/reports'
+    | '/roles'
+    | '/settings'
+    | '/staff'
+    | '/verify'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AllowanceRoute: typeof AllowanceRoute
+  AnnouncementsRoute: typeof AnnouncementsRoute
+  AttendanceRoute: typeof AttendanceRoute
+  AuditLogsRoute: typeof AuditLogsRoute
+  ChatRoute: typeof ChatRoute
+  DashboardRoute: typeof DashboardRoute
+  DepartmentsRoute: typeof DepartmentsRoute
+  DocumentsRoute: typeof DocumentsRoute
+  HelpdeskRoute: typeof HelpdeskRoute
+  MaintenanceRoute: typeof MaintenanceRoute
+  NominalRollRoute: typeof NominalRollRoute
+  NotificationsRoute: typeof NotificationsRoute
+  OrganogramRoute: typeof OrganogramRoute
+  ProfileRoute: typeof ProfileRoute
+  ReportsRoute: typeof ReportsRoute
+  RolesRoute: typeof RolesRoute
+  SettingsRoute: typeof SettingsRoute
+  StaffRoute: typeof StaffRoute
+  VerifyRoute: typeof VerifyRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/verify': {
+      id: '/verify'
+      path: '/verify'
+      fullPath: '/verify'
+      preLoaderRoute: typeof VerifyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff': {
+      id: '/staff'
+      path: '/staff'
+      fullPath: '/staff'
+      preLoaderRoute: typeof StaffRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/roles': {
+      id: '/roles'
+      path: '/roles'
+      fullPath: '/roles'
+      preLoaderRoute: typeof RolesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reports': {
+      id: '/reports'
+      path: '/reports'
+      fullPath: '/reports'
+      preLoaderRoute: typeof ReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/organogram': {
+      id: '/organogram'
+      path: '/organogram'
+      fullPath: '/organogram'
+      preLoaderRoute: typeof OrganogramRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notifications': {
+      id: '/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof NotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/nominal-roll': {
+      id: '/nominal-roll'
+      path: '/nominal-roll'
+      fullPath: '/nominal-roll'
+      preLoaderRoute: typeof NominalRollRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/maintenance': {
+      id: '/maintenance'
+      path: '/maintenance'
+      fullPath: '/maintenance'
+      preLoaderRoute: typeof MaintenanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/helpdesk': {
+      id: '/helpdesk'
+      path: '/helpdesk'
+      fullPath: '/helpdesk'
+      preLoaderRoute: typeof HelpdeskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/documents': {
+      id: '/documents'
+      path: '/documents'
+      fullPath: '/documents'
+      preLoaderRoute: typeof DocumentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/departments': {
+      id: '/departments'
+      path: '/departments'
+      fullPath: '/departments'
+      preLoaderRoute: typeof DepartmentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat': {
+      id: '/chat'
+      path: '/chat'
+      fullPath: '/chat'
+      preLoaderRoute: typeof ChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/audit-logs': {
+      id: '/audit-logs'
+      path: '/audit-logs'
+      fullPath: '/audit-logs'
+      preLoaderRoute: typeof AuditLogsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/attendance': {
+      id: '/attendance'
+      path: '/attendance'
+      fullPath: '/attendance'
+      preLoaderRoute: typeof AttendanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/announcements': {
+      id: '/announcements'
+      path: '/announcements'
+      fullPath: '/announcements'
+      preLoaderRoute: typeof AnnouncementsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/allowance': {
+      id: '/allowance'
+      path: '/allowance'
+      fullPath: '/allowance'
+      preLoaderRoute: typeof AllowanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -53,17 +437,26 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AllowanceRoute: AllowanceRoute,
+  AnnouncementsRoute: AnnouncementsRoute,
+  AttendanceRoute: AttendanceRoute,
+  AuditLogsRoute: AuditLogsRoute,
+  ChatRoute: ChatRoute,
+  DashboardRoute: DashboardRoute,
+  DepartmentsRoute: DepartmentsRoute,
+  DocumentsRoute: DocumentsRoute,
+  HelpdeskRoute: HelpdeskRoute,
+  MaintenanceRoute: MaintenanceRoute,
+  NominalRollRoute: NominalRollRoute,
+  NotificationsRoute: NotificationsRoute,
+  OrganogramRoute: OrganogramRoute,
+  ProfileRoute: ProfileRoute,
+  ReportsRoute: ReportsRoute,
+  RolesRoute: RolesRoute,
+  SettingsRoute: SettingsRoute,
+  StaffRoute: StaffRoute,
+  VerifyRoute: VerifyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

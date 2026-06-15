@@ -46,19 +46,18 @@ function SettingsPage() {
   const { user } = useAuth();
   const { branding, update, reset } = useBranding();
   const [draft, setDraft] = useState<Branding>(branding);
-  const canManage = user?.role === "super_admin" || user?.role === "ict" || user?.role === "admin";
+  const canManage = user?.role === "super_admin" || user?.role === "ict";
 
   const save = () => { update(draft); toast.success("Settings saved"); };
   const set = (patch: Partial<Branding>) => setDraft((d) => ({ ...d, ...patch }));
 
+  // Non-admin users only see their personal account settings.
+  if (!canManage) {
+    return <PersonalAccountSettings />;
+  }
+
   return (
     <AppShell title="Portal Settings & Branding">
-      {!canManage && (
-        <Card className="p-4 mb-4 border-amber-400/40 bg-amber-50 text-amber-900 text-sm">
-          You can view settings but only Super Admin / ICT can change them.
-        </Card>
-      )}
-
       <Tabs defaultValue="branding">
         <TabsList className="mb-4">
           <TabsTrigger value="branding"><Palette className="size-4 mr-1.5" />Branding & Logos</TabsTrigger>
@@ -153,8 +152,59 @@ function SettingsPage() {
         <Button variant="outline" onClick={() => { reset(); setDraft({ ...branding }); toast.success("Branding reset to defaults"); }}>
           <RotateCcw className="size-4 mr-2" />Reset to defaults
         </Button>
-        <Button disabled={!canManage} className="bg-navy text-navy-foreground hover:bg-navy/90" onClick={save}>Save settings</Button>
+        <Button className="bg-navy text-navy-foreground hover:bg-navy/90" onClick={save}>Save settings</Button>
       </div>
+    </AppShell>
+  );
+}
+
+function PersonalAccountSettings() {
+  const { user } = useAuth();
+  const [name, setName] = useState(user?.name ?? "");
+  const [email, setEmail] = useState(user?.email ?? "");
+  const [phone, setPhone] = useState("");
+  const [notifyEmail, setNotifyEmail] = useState(true);
+  const [notifySMS, setNotifySMS] = useState(false);
+  const [oldPwd, setOldPwd] = useState("");
+  const [newPwd, setNewPwd] = useState("");
+
+  const saveProfile = () => toast.success("Profile updated");
+  const changePwd = () => {
+    if (!oldPwd || !newPwd) return toast.error("Enter both passwords");
+    setOldPwd(""); setNewPwd("");
+    toast.success("Password changed");
+  };
+
+  return (
+    <AppShell title="Account Settings">
+      <Tabs defaultValue="profile">
+        <TabsList className="mb-4">
+          <TabsTrigger value="profile">Profile</TabsTrigger>
+          <TabsTrigger value="password">Password</TabsTrigger>
+          <TabsTrigger value="notifications">Notifications</TabsTrigger>
+        </TabsList>
+        <TabsContent value="profile">
+          <Card className="p-5 space-y-3 max-w-xl">
+            <div><Label className="text-xs">Full name</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
+            <div><Label className="text-xs">Email</Label><Input value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+            <div><Label className="text-xs">Phone</Label><Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+234…" /></div>
+            <div className="pt-2"><Button onClick={saveProfile} className="bg-navy text-navy-foreground">Save profile</Button></div>
+          </Card>
+        </TabsContent>
+        <TabsContent value="password">
+          <Card className="p-5 space-y-3 max-w-xl">
+            <div><Label className="text-xs">Current password</Label><Input type="password" value={oldPwd} onChange={(e) => setOldPwd(e.target.value)} /></div>
+            <div><Label className="text-xs">New password</Label><Input type="password" value={newPwd} onChange={(e) => setNewPwd(e.target.value)} /></div>
+            <div className="pt-2"><Button onClick={changePwd} className="bg-navy text-navy-foreground">Change password</Button></div>
+          </Card>
+        </TabsContent>
+        <TabsContent value="notifications">
+          <Card className="p-5 space-y-3 max-w-xl">
+            <div className="flex items-center justify-between"><div className="text-sm">Email notifications</div><Switch checked={notifyEmail} onCheckedChange={setNotifyEmail} /></div>
+            <div className="flex items-center justify-between"><div className="text-sm">SMS notifications</div><Switch checked={notifySMS} onCheckedChange={setNotifySMS} /></div>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </AppShell>
   );
 }

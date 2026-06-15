@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Mail, Lock, Eye, EyeOff, Shield, Star, Sparkles } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, Shield, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/lib/auth";
+import { useBranding } from "@/lib/branding";
 import { ROLES_LIST, DEMO_USERS, DEMO_PASSWORD } from "@/lib/mock/seed";
 import type { Role } from "@/lib/types";
 import { toast } from "sonner";
@@ -25,6 +26,7 @@ export const Route = createFileRoute("/")({
 
 function LoginPage() {
   const { user, login } = useAuth();
+  const { branding } = useBranding();
   const navigate = useNavigate();
   const [role, setRole] = useState<Role>("staff");
   const [email, setEmail] = useState("");

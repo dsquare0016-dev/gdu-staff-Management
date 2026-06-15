@@ -98,7 +98,7 @@ function OrganogramPage() {
     toast.success("Node removed");
   };
 
-  const renderTree = (node: OrgNode, accent = false): React.ReactNode => {
+  const renderTree = (node: OrgNode, accent = false) => {
     const kids = children(node.id);
     return (
       <div key={node.id} className="flex flex-col items-center">

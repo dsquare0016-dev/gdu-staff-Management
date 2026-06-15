@@ -26,12 +26,18 @@ function AllowancePage() {
   const pct = myAtt.length ? Math.round((present / myAtt.length) * 100) : 0;
   const eligible = pct >= 80;
 
-  const canApprove = user!.role === "accounts" || user!.role === "super_admin" || user!.role === "dg";
+  const canApprove = ["accounts", "super_admin", "dg", "admin"].includes(user!.role);
+  // Adhoc / staff (and other non-approvers) only see THEIR OWN history.
+  const visible = canApprove ? allowances : allowances.filter((a) => a.staffId === user!.staffId);
 
   const request = () => {
     if (!eligible) { toast.error("You are not eligible because your monthly attendance is below 80%."); return; }
-    setAllowances([{ id: uid(), staffId: user!.staffId, staffName: user!.name, month: new Date().toISOString().slice(0, 7), attendancePct: pct, amount: 80000, status: "Pending", createdAt: new Date().toISOString() }, ...allowances]);
-    toast.success("Allowance request submitted");
+    const currentMonth = new Date().toISOString().slice(0, 7);
+    if (allowances.find((a) => a.staffId === user!.staffId && a.month === currentMonth)) {
+      toast.error("You have already submitted an allowance request for this month."); return;
+    }
+    setAllowances([{ id: uid(), staffId: user!.staffId, staffName: user!.name, month: currentMonth, attendancePct: pct, amount: 80000, status: "Pending", createdAt: new Date().toISOString() }, ...allowances]);
+    toast.success("Allowance request submitted — awaiting approval");
   };
 
   const setStatus = (id: string, status: any, reason?: string) => {
@@ -56,12 +62,16 @@ function AllowancePage() {
       </Card>
 
       <Card className="p-0 overflow-hidden">
-        <div className="p-4 border-b flex items-center justify-between"><h3 className="font-semibold">{canApprove ? "Allowance approvals" : "Allowance history"}</h3></div>
+        <div className="p-4 border-b flex items-center justify-between">
+          <h3 className="font-semibold">{canApprove ? "Allowance approvals (all staff)" : "My allowance history"}</h3>
+          {!canApprove && <span className="text-xs text-muted-foreground">Showing only your records</span>}
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-xs uppercase text-muted-foreground"><tr><th className="text-left p-3">Staff</th><th className="text-left p-3">Month</th><th className="text-left p-3">Attendance</th><th className="text-left p-3">Amount</th><th className="text-left p-3">Status</th><th className="text-right p-3">Actions</th></tr></thead>
             <tbody>
-              {allowances.map((a) => (
+              {visible.length === 0 && <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">No allowance records yet.</td></tr>}
+              {visible.map((a) => (
                 <tr key={a.id} className="border-t">
                   <td className="p-3"><div className="font-medium">{a.staffName}</div><div className="text-xs text-muted-foreground font-mono">{a.staffId}</div></td>
                   <td className="p-3">{a.month}</td>

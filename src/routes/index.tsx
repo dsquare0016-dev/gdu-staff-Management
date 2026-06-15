@@ -38,7 +38,7 @@ function LoginPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const r = login(email, pwd);
+    const r = login(email, pwd, role);
     if (!r.ok) { toast.error(r.error ?? "Sign-in failed"); return; }
     if (remember) localStorage.setItem("gdu:remember", email);
     toast.success(`Welcome, ${r.user!.name.split(" ")[0]}`);

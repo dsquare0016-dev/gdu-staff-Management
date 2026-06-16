@@ -19,13 +19,25 @@ const CAN_PUBLISH = ["super_admin", "admin", "dg", "technical_assistant", "ict"]
 
 function AnnouncementsPage() {
   const { user } = useAuth();
-  const [anns, setAnns] = useCollection("announcements");
+  const [anns, setAnns, loading, error] = useCollection("announcements");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ title: "", body: "" });
   const canPublish = user ? CAN_PUBLISH.includes(user.role) : false;
 
   if (!user) {
     return <Loader />;
+  }
+
+  if (loading) {
+    return <Loader />;
+  }
+
+  if (error) {
+    return (
+      <div className="p-4 text-red-600 bg-red-100 rounded">
+        Failed to load announcements: {error}
+      </div>
+    );
   }
 
   const create = () => {

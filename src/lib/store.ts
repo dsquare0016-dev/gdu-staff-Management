@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { read, write } from "@/lib/adapters/localStore";
-import { supabase } from "@/integrations/supabase/client";
+import insforgeClient from '@/lib/insforgeClient';
 import { DATABASE_MODE } from "@/config/databaseMode";
 import {
   STAFF, DEPARTMENTS, ATTENDANCE, ALLOWANCES, ANNOUNCEMENTS,
@@ -71,23 +71,26 @@ export function useCollection<K extends keyof Seeds>(key: K) {
     }
     return SEEDS[key];
   });
-  const [loading, setLoading] = useState(DATABASE_MODE === "supabase");
+  const [loading, setLoading] = useState(DATABASE_MODE === "supabase" && (key === "departments" || key === "announcements"));
+
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (DATABASE_MODE === "mock") {
+    if (DATABASE_MODE === "mock" || (key !== "departments" && key !== "announcements")) {
+      // Non-target collections or mock mode: use local data only
       setData(read(key, SEEDS[key]));
       setLoading(false);
       return;
     }
 
-    // Supabase Mode
+    // InsForge mode for target collections (departments or announcements)
     let active = true;
     const tableName = mapKeyToTable(key);
 
     async function loadData() {
       try {
         setLoading(true);
-        const { data: dbData, error } = await supabase
+        const { data: dbData, error } = await insforgeClient
           .from(tableName)
           .select("*")
           .order("id", { ascending: true });
@@ -104,7 +107,7 @@ export function useCollection<K extends keyof Seeds>(key: K) {
             const seedData = SEEDS[key];
             if (seedData.length > 0) {
               const mappedSeed = mapObjKeys(seedData, camelToSnake);
-              const { error: seedError } = await supabase.from(tableName).insert(mappedSeed);
+              const { error: seedError } = await insforgeClient.from(tableName).insert(mappedSeed);
               if (!seedError && active) {
                 setData(seedData);
               }
@@ -112,8 +115,9 @@ export function useCollection<K extends keyof Seeds>(key: K) {
           }
         }
       } catch (err) {
-        console.error(`Supabase load failed for ${key}, falling back to localStorage:`, err);
+        console.error(`InsForge load failed for ${key}, falling back to localStorage:`, err);
         if (active) {
+          setError(err instanceof Error ? err.message : String(err));
           setData(read(key, SEEDS[key]));
         }
       } finally {
@@ -135,19 +139,25 @@ export function useCollection<K extends keyof Seeds>(key: K) {
       return;
     }
 
-    // Supabase mode
-    try {
-      const tableName = mapKeyToTable(key);
-      const mappedNext = mapObjKeys(next, camelToSnake);
-      const { error } = await supabase.from(tableName).upsert(mappedNext);
-      if (error) throw error;
-    } catch (err) {
-      console.error(`Supabase write failed for ${key}, falling back to localStorage:`, err);
+    // InsForge write (only for departments or announcements)
+    if (DATABASE_MODE === "supabase" && (key === "departments" || key === "announcements")) {
+      try {
+        const tableName = mapKeyToTable(key);
+        const mappedNext = mapObjKeys(next, camelToSnake);
+        const { error } = await insforgeClient.from(tableName).upsert(mappedNext);
+        if (error) throw error;
+      } catch (err) {
+        console.error(`InsForge write failed for ${key}, falling back to localStorage:`, err);
+        setError(err instanceof Error ? err.message : String(err));
+        write(key, next);
+      }
+    } else {
+      // Fallback for other keys
       write(key, next);
     }
   }, [key]);
 
-  return [data, update, loading] as const;
+  return [data, update, loading, error] as const;
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10);

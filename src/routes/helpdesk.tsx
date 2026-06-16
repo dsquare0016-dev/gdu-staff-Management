@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Plus, LifeBuoy } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Loader } from "@/components/Loader";
 
 export const Route = createFileRoute("/helpdesk")({ component: HelpdeskPage });
 
@@ -25,7 +26,7 @@ function HelpdeskPage() {
   const [form, setForm] = useState({ subject: "", category: "Software", priority: "Medium" as any, description: "" });
 
   if (!user) {
-    return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Loading…</div>;
+    return <Loader />;
   }
 
   const submit = () => {

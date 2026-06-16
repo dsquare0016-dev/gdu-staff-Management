@@ -28,8 +28,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = async (emailOrId: string, password: string, role?: Role) => {
-    if (password !== DEMO_PASSWORD) return { ok: false, error: "Invalid password. Try GDU@123" };
-    
     let u: User | undefined;
 
     if (DATABASE_MODE === "supabase") {
@@ -68,6 +66,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       if (!found) return { ok: false, error: "Account not found. Use a valid staff email or ID." };
       u = found;
+    }
+
+    // Dynamic password verification from local storage
+    let storedPasswords: Record<string, string> = {};
+    try {
+      const rawPwds = localStorage.getItem("gdu:passwords");
+      if (rawPwds) storedPasswords = JSON.parse(rawPwds);
+    } catch {}
+
+    const customPwd = storedPasswords[u.email.toLowerCase()] || storedPasswords[u.staffId.toLowerCase()];
+    const expectedPassword = customPwd || DEMO_PASSWORD;
+
+    if (password !== expectedPassword) {
+      return { ok: false, error: `Invalid password. Try ${expectedPassword === DEMO_PASSWORD ? "GDU@123" : "your new password"}` };
     }
 
     // Verify role locking

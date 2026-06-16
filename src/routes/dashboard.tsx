@@ -21,6 +21,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { DEPARTMENTS } from "@/lib/mock/seed";
+import { QRCode } from "@/components/QRCode";
+import { Loader } from "@/components/Loader";
 
 export const Route = createFileRoute("/dashboard")({ component: DashboardPage });
 
@@ -94,7 +96,7 @@ function DashboardPage() {
     return { day: d.toLocaleDateString("en", { weekday: "short" }), value: day.length ? Math.round((p / day.length) * 100) : 0 };
   });
 
-  const byDept = departments.map((d) => ({ name: d.name.replace(" and ", " & "), staff: staff.filter((s) => s.department === d.name).length }));
+  const byDept = departments.map((d: any) => ({ name: d.name.replace(" and ", " & "), staff: staff.filter((s) => s.department === d.name).length }));
   const statusData = ["Pending","Approved","Paid","Declined","Processing"].map((s) => ({
     name: s, value: allowances.filter((a) => a.status === s).length,
   }));
@@ -154,7 +156,7 @@ function DashboardPage() {
   }, [staff, searchQ, deptFilter, payFilter, approveFilter, sortBy]);
 
   if (!user) {
-    return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Loading…</div>;
+    return <Loader />;
   }
 
   // Execute payment/approval update
@@ -526,6 +528,13 @@ function DashboardPage() {
                   <div className="flex justify-between"><span className="text-muted-foreground">Employment Date:</span><span>{myStaffRecord?.employmentDate || "—"}</span></div>
                   <div className="flex justify-between"><span className="text-muted-foreground">Bank:</span><span>{myStaffRecord?.bankName || "—"}</span></div>
                   <div className="flex justify-between"><span className="text-muted-foreground">Account Number:</span><span>{myStaffRecord?.accountNumber || "—"}</span></div>
+                </div>
+                {/* Personal QR Code */}
+                <div className="mt-4 pt-4 border-t flex flex-col items-center gap-2">
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">My Attendance QR Code</span>
+                  <QRCode value={user?.staffId || "GDU000"} size={100} />
+                  <span className="text-[10px] font-mono font-semibold text-muted-foreground bg-muted px-2 py-0.5 rounded">{user?.staffId}</span>
+                  <p className="text-[10px] text-muted-foreground text-center leading-tight">Present this QR code for contactless attendance verification</p>
                 </div>
               </div>
             </SectionCard>

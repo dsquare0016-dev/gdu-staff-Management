@@ -150,9 +150,9 @@ export const TICKETS: Ticket[] = [
 ];
 
 export const DOCUMENTS: DocumentItem[] = [
-  { id: "doc1", name: "Staff Handbook 2026.pdf", category: "Policy", owner: "HR", uploadedAt: new Date().toISOString(), status: "Approved" },
-  { id: "doc2", name: "Q1 Delivery Report.pdf", category: "Reports", owner: "Strategy", uploadedAt: new Date().toISOString(), status: "Approved" },
-  { id: "doc3", name: "Appointment Letter - GDU003.pdf", category: "Staff", owner: "GDU003", uploadedAt: new Date().toISOString(), status: "Pending" },
+  { id: "doc1", name: "Staff Handbook 2026.pdf", category: "Policy", owner: "HR", uploadedAt: new Date().toISOString(), status: "Approved", accessControl: "All Users" },
+  { id: "doc2", name: "Q1 Delivery Report.pdf", category: "Reports", owner: "Strategy", uploadedAt: new Date().toISOString(), status: "Approved", accessControl: "All Users" },
+  { id: "doc3", name: "Appointment Letter - GDU003.pdf", category: "Staff", owner: "GDU003", uploadedAt: new Date().toISOString(), status: "Pending", accessControl: "Only Me" },
 ];
 
 export const AUDIT_LOGS: AuditLog[] = [

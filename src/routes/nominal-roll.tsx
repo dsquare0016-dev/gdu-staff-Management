@@ -40,7 +40,7 @@ function NominalRollPage() {
     <AppShell title="Nominal Roll">
       <Card className="p-4 mb-4 flex gap-2 flex-wrap">
         <Select value={dept} onValueChange={setDept}><SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="all">All Departments</SelectItem>{DEPARTMENTS.map((d) => <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>)}</SelectContent></Select>
+          <SelectContent><SelectItem value="all">All Departments</SelectItem>{DEPARTMENTS.map((d: any) => <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>)}</SelectContent></Select>
         <Select value={grade} onValueChange={setGrade}><SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="all">All Grades</SelectItem>{grades.map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}</SelectContent></Select>
         <div className="ml-auto flex gap-2">

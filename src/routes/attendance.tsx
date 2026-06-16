@@ -6,10 +6,14 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useState, useMemo } from "react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
-import { Calendar, CheckCircle2, Clock, XCircle, FileDown, Lock } from "lucide-react";
+import { Calendar, CheckCircle2, Clock, XCircle, FileDown, Lock, Camera, ShieldCheck, AlertCircle, UserCircle } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
+import jsQR from "jsqr";
+import type { Staff } from "@/lib/types";
 
 export const Route = createFileRoute("/attendance")({ component: AttendancePage });
 
@@ -22,72 +26,499 @@ function AttendancePage() {
   const [staffId, setStaffId] = useState(staff[0]?.staffId ?? "");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [status, setStatus] = useState<"Present" | "Late" | "Absent">("Present");
+
+  // QR Modal scanner states
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [scanStaffId, setScanStaffId] = useState("");
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [scanSuccessRecord, setScanSuccessRecord] = useState<{
+    name: string;
+    id: string;
+    timestamp: string;
+  } | null>(null);
+  const [verifiedStaff, setVerifiedStaff] = useState<Staff | null>(null);
+
+  const videoRef = useRef<HTMLVideoElement>(null);
   const canEdit = user ? ADMIN_EDIT_ROLES.includes(user.role as any) : false;
 
-  const mark = () => {
-    if (!canEdit) { toast.error("Only Admin / ICT / Super Admin can edit attendance."); return; }
-    if (attendance.find((a) => a.staffId === staffId && a.date === date)) {
-      toast.error("Already marked for this staff on this date"); return;
+  // Sound feedback
+  const playBeep = () => {
+    try {
+      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(1000, audioCtx.currentTime); // 1000Hz
+      gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.15); // beep duration
+    } catch (err) {
+      console.warn("Web Audio API not supported or user gesture required:", err);
     }
-    setAttendance([{ id: uid(), staffId, date, status }, ...attendance]);
-    toast.success("Attendance recorded");
   };
 
-  const monthStart = new Date(); monthStart.setDate(1);
-  const monthRecords = attendance.filter((a) => new Date(a.date) >= monthStart);
-  const trend = useMemo(() => Array.from({ length: 14 }).map((_, i) => {
-    const d = new Date(); d.setDate(d.getDate() - (13 - i));
-    const ds = d.toISOString().slice(0, 10);
-    return {
-      day: d.toLocaleDateString("en", { day: "numeric", month: "short" }),
-      Present: attendance.filter((a) => a.date === ds && a.status === "Present").length,
-      Late: attendance.filter((a) => a.date === ds && a.status === "Late").length,
-      Absent: attendance.filter((a) => a.date === ds && a.status === "Absent").length,
-    };
-  }), [attendance]);
+  // Text to speech feedback
+  const speakText = (text: string) => {
+    try {
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        const voices = window.speechSynthesis.getVoices();
+        const englishVoice = voices.find(v => v.lang.startsWith("en"));
+        if (englishVoice) {
+          utterance.voice = englishVoice;
+        }
+        utterance.rate = 1.0;
+        utterance.pitch = 1.0;
+        window.speechSynthesis.speak(utterance);
+      }
+    } catch (err) {
+      console.warn("Speech synthesis error:", err);
+    }
+  };
 
-  if (!user) {
-    return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Loading…</div>;
-  }
+  // Webcam control hook
+  useEffect(() => {
+    if (isScannerOpen) {
+      setCameraActive(true);
+      setScanSuccessRecord(null);
+      setVerifiedStaff(null);
+      setScanStaffId(staff[0]?.staffId ?? "");
+    } else {
+      setCameraActive(false);
+    }
+  }, [isScannerOpen]);
+
+  // Handle active camera streaming lifecycle
+  useEffect(() => {
+    let activeStream: MediaStream | null = null;
+
+    if (cameraActive) {
+      navigator.mediaDevices
+        .getUserMedia({ video: { facingMode: "environment" } })
+        .then((stream) => {
+          if (cameraActive) {
+            activeStream = stream;
+            setCameraStream(stream);
+          } else {
+            stream.getTracks().forEach((t) => t.stop());
+          }
+        })
+        .catch((err) => {
+          console.error("Camera feed permission error:", err);
+          toast.error("Camera access denied or unavailable. Please enable permissions in your browser settings.");
+        });
+    }
+
+    return () => {
+      if (activeStream) {
+        activeStream.getTracks().forEach((t) => t.stop());
+      }
+      setCameraStream(null);
+    };
+  }, [cameraActive]);
+
+  // Bind camera stream to video element ref when mounts/changes
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.srcObject = cameraStream;
+    }
+  }, [cameraStream]);
+
+  // QR Code detection frame-by-frame loop
+  useEffect(() => {
+    let active = true;
+    let animationFrameId: number;
+
+    const scanFrame = () => {
+      if (!active) return;
+      const video = videoRef.current;
+      if (video && video.readyState === video.HAVE_ENOUGH_DATA) {
+        const canvas = document.createElement("canvas");
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const decoded = jsQR(imageData.data, imageData.width, imageData.height, {
+            inversionAttempts: "dontInvert",
+          });
+          if (decoded && decoded.data) {
+            handleScannedCode(decoded.data);
+          }
+        }
+      }
+      animationFrameId = requestAnimationFrame(scanFrame);
+    };
+
+    if (cameraStream && !verifiedStaff) {
+      animationFrameId = requestAnimationFrame(scanFrame);
+    }
+
+    return () => {
+      active = false;
+      cancelAnimationFrame(animationFrameId);
+    };
+  }, [cameraStream, verifiedStaff]);
+
+  const handleScannedCode = (codeData: string) => {
+    // avoid scanning duplicates in quick succession
+    if (verifiedStaff || scanSuccessRecord) return;
+
+    const target = staff.find((s) => s.staffId === codeData);
+    if (!target) {
+      toast.error(`Invalid QR Code scanned: ${codeData}`);
+      return;
+    }
+
+    const todayDateStr = new Date().toISOString().slice(0, 10);
+    const alreadyMarked = attendance.some((a) => a.staffId === target.staffId && a.date === todayDateStr);
+
+    if (!alreadyMarked) {
+      setAttendance([
+        {
+          id: uid(),
+          staffId: target.staffId,
+          date: todayDateStr,
+          status: "Present",
+        },
+        ...attendance,
+      ]);
+      toast.success(`Check-In Approved: ${target.fullName}`);
+    } else {
+      toast.info(`${target.fullName} is already checked in for today`);
+    }
+
+    playBeep();
+    speakText(`Attendance approved for ${target.fullName}`);
+    
+    setScanSuccessRecord({
+      name: target.fullName,
+      id: target.staffId,
+      timestamp: new Date().toLocaleTimeString(),
+    });
+    setVerifiedStaff(target);
+    setIsScannerOpen(false); // Close camera scanner to overlay details modal
+  };
+
+  const mark = () => {
+    if (!canEdit) {
+      toast.error("Only Admin / ICT / Super Admin can edit attendance.");
+      return;
+    }
+    const foundStaff = staff.find((s) => s.staffId === staffId);
+    if (!foundStaff) {
+      toast.error("Invalid staff selected");
+      return;
+    }
+    const alreadyMarked = attendance.some((a) => a.staffId === staffId && a.date === date);
+    if (alreadyMarked) {
+      toast.error(`Already marked attendance for ${foundStaff.fullName} today`);
+      return;
+    }
+
+    setAttendance([
+      {
+        id: uid(),
+        staffId,
+        date,
+        status,
+      },
+      ...attendance,
+    ]);
+    toast.success(`Recorded ${status} attendance for ${foundStaff.fullName}`);
+  };
+
+  const handleSimulateScan = () => {
+    if (!scanStaffId) {
+      toast.error("Please select a staff member to simulate scanning");
+      return;
+    }
+
+    const target = staff.find((s) => s.staffId === scanStaffId);
+    if (!target) {
+      toast.error("Staff record not found");
+      return;
+    }
+
+    const todayDateStr = new Date().toISOString().slice(0, 10);
+
+    // Add attendance record
+    const alreadyMarked = attendance.some((a) => a.staffId === scanStaffId && a.date === todayDateStr);
+
+    if (alreadyMarked) {
+      toast.warning(`${target.fullName} is already checked in for today`);
+    } else {
+      setAttendance([
+        {
+          id: uid(),
+          staffId: scanStaffId,
+          date: todayDateStr,
+          status: "Present",
+        },
+        ...attendance,
+      ]);
+    }
+
+    playBeep();
+    speakText(`Attendance approved for ${target.fullName}`);
+
+    setScanSuccessRecord({
+      name: target.fullName,
+      id: target.staffId,
+      timestamp: new Date().toLocaleTimeString(),
+    });
+    setVerifiedStaff(target);
+    setIsScannerOpen(false); // Close camera scanner to overlay details modal
+
+    toast.success(`Check-In Approved: ${target.fullName}`);
+  };
+
+  // Monthly Eligibility Calculation
+  const monthStart = new Date();
+  monthStart.setDate(1);
+  const monthRecords = attendance.filter((a) => new Date(a.date) >= monthStart);
 
   const eligibility = staff.map((s) => {
     const recs = monthRecords.filter((a) => a.staffId === s.staffId);
-    const present = recs.filter((a) => a.status !== "Absent").length;
-    const pct = recs.length ? Math.round((present / recs.length) * 100) : 0;
+    const presentCount = recs.filter((a) => a.status !== "Absent").length;
+    const pct = recs.length ? Math.round((presentCount / recs.length) * 100) : 0;
     return { ...s, pct, eligible: pct >= 80 };
   });
+
+  const trend = useMemo(() => {
+    return Array.from({ length: 14 }).map((_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - (13 - i));
+      const ds = d.toISOString().slice(0, 10);
+      return {
+        day: d.toLocaleDateString("en", { day: "numeric", month: "short" }),
+        Present: attendance.filter((a) => a.date === ds && a.status === "Present").length,
+        Late: attendance.filter((a) => a.date === ds && a.status === "Late").length,
+        Absent: attendance.filter((a) => a.date === ds && a.status === "Absent").length,
+      };
+    });
+  }, [attendance]);
+
+  // Data Export Helpers
+  const handleExportCSV = () => {
+    const headers = ["Staff ID", "Full Name", "Department", "Date", "Status"];
+    const rows = attendance.map((a) => {
+      const s = staff.find((x) => x.staffId === a.staffId);
+      return [
+        a.staffId,
+        s?.fullName || "Unknown",
+        s?.department || "Unknown",
+        a.date,
+        a.status,
+      ];
+    });
+
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((e) => e.map(val => `"${val}"`).join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `gdu_attendance_report_${date}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("CSV report downloaded successfully!");
+  };
+
+  const handleExportExcel = () => {
+    // Generates XML-based spreadsheet readable directly by Excel
+    const s = staff;
+    const tableHeader = `<tr>
+      <th>Staff ID</th>
+      <th>Full Name</th>
+      <th>Department</th>
+      <th>Date</th>
+      <th>Status</th>
+    </tr>`;
+    const tableRows = attendance
+      .map((a) => {
+        const emp = s.find((x) => x.staffId === a.staffId);
+        return `<tr>
+        <td>${a.staffId}</td>
+        <td>${emp?.fullName || ""}</td>
+        <td>${emp?.department || ""}</td>
+        <td>${a.date}</td>
+        <td>${a.status}</td>
+      </tr>`;
+      })
+      .join("");
+
+    const htmlContent = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+      <head><meta charset="utf-8" /></head>
+      <body>
+        <h2>Kogi GDU Portal Attendance Summary</h2>
+        <table border="1">${tableHeader}${tableRows}</table>
+      </body>
+      </html>
+    `;
+    const blob = new Blob([htmlContent], { type: "application/vnd.ms-excel" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `gdu_attendance_report_${date}.xls`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("Excel report downloaded!");
+  };
+
+  const handlePrintPDF = () => {
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      toast.error("Failed to open print window. Please allow popups.");
+      return;
+    }
+
+    const rows = attendance
+      .map((a) => {
+        const emp = staff.find((x) => x.staffId === a.staffId);
+        return `
+        <tr>
+          <td>${a.staffId}</td>
+          <td>${emp?.fullName || "N/A"}</td>
+          <td>${emp?.department || "N/A"}</td>
+          <td>${a.date}</td>
+          <td><span class="badge ${a.status.toLowerCase()}">${a.status}</span></td>
+        </tr>`;
+      })
+      .join("");
+
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>Attendance Record Printout</title>
+          <style>
+            body { font-family: 'Inter', sans-serif; padding: 40px; color: #1e293b; }
+            h2 { color: #1e3a8a; margin-bottom: 5px; }
+            p { font-size: 14px; color: #64748b; margin-top: 0; margin-bottom: 30px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 13px; }
+            th { background-color: #f1f5f9; text-align: left; padding: 12px; font-weight: 600; border-bottom: 2px solid #cbd5e1; }
+            td { padding: 12px; border-bottom: 1px solid #e2e8f0; }
+            .badge { padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+            .present { background-color: #d1fae5; color: #065f46; }
+            .late { background-color: #fef3c7; color: #92400e; }
+            .absent { background-color: #fee2e2; color: #991b1b; }
+            @media print {
+              body { padding: 0; }
+              button { display: none; }
+            }
+          </style>
+        </head>
+        <body>
+          <h2>KOGI STATE GOVERNMENT DELIVERY UNIT</h2>
+          <p>Attendance Nominal Roll Verification Report — Printed on: ${new Date().toLocaleString()}</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Staff ID</th>
+                <th>Full Name</th>
+                <th>Department</th>
+                <th>Date</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows}
+            </tbody>
+          </table>
+          <script>
+            window.onload = function() {
+              window.print();
+              window.onafterprint = function() { window.close(); }
+            }
+          </script>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
 
   return (
     <AppShell title="Attendance Management">
       {!canEdit && (
         <Card className="p-3 mb-4 border-amber-400/40 bg-amber-50 text-amber-900 text-sm flex items-center gap-2">
-          <Lock className="size-4" /> Attendance records are read-only for your role. Only Admin / ICT / Super Admin can edit.
+          <Lock className="size-4 shrink-0 text-amber-800" /> Attendance records are read-only for your role. Only Super Admin, Admin, and ICT can register records.
         </Card>
       )}
-      <Card className={`p-4 mb-4 grid grid-cols-1 md:grid-cols-5 gap-3 items-end ${!canEdit ? "opacity-60 pointer-events-none" : ""}`}>
+
+      {/* Action panel */}
+      <div className="flex flex-col sm:flex-row gap-3 mb-6 justify-between items-stretch sm:items-center">
+        <p className="text-sm text-muted-foreground">
+          Track employee log-ins, generate verification logs, and scan dynamic personnel QR codes.
+        </p>
+        <div className="flex gap-2">
+          <Button onClick={() => setIsScannerOpen(true)} className="bg-navy text-navy-foreground hover:bg-navy/90 flex items-center gap-2">
+            <Camera className="size-4" /> Open QR Scanner
+          </Button>
+        </div>
+      </div>
+
+      <Card className={`p-4 mb-6 grid grid-cols-1 md:grid-cols-5 gap-3 items-end ${!canEdit ? "opacity-60 pointer-events-none" : ""}`}>
         <div className="md:col-span-2">
-          <label className="text-xs text-muted-foreground">Staff</label>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground mb-1">Staff Member</label>
           <Select value={staffId} onValueChange={setStaffId}>
             <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{staff.map((s) => <SelectItem key={s.id} value={s.staffId}>{s.fullName} ({s.staffId})</SelectItem>)}</SelectContent>
+            <SelectContent>
+              {staff.map((s) => (
+                <SelectItem key={s.id} value={s.staffId}>
+                  {s.fullName} ({s.staffId})
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
-        <div><label className="text-xs text-muted-foreground">Date</label>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-full h-9 rounded-md border px-3 text-sm bg-background" />
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground mb-1">Date</label>
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            className="w-full h-9 rounded-md border px-3 text-sm bg-background text-foreground"
+          />
         </div>
-        <div><label className="text-xs text-muted-foreground">Status</label>
+        <div>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground mb-1">Status</label>
           <Select value={status} onValueChange={(v) => setStatus(v as any)}>
             <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="Present">Present</SelectItem><SelectItem value="Late">Late</SelectItem><SelectItem value="Absent">Absent</SelectItem></SelectContent>
+            <SelectContent>
+              <SelectItem value="Present">Present</SelectItem>
+              <SelectItem value="Late">Late</SelectItem>
+              <SelectItem value="Absent">Absent</SelectItem>
+            </SelectContent>
           </Select>
         </div>
-        <Button onClick={mark} disabled={!canEdit} className="bg-navy text-navy-foreground hover:bg-navy/90"><Calendar className="size-4 mr-2" />Mark</Button>
+        <Button onClick={mark} disabled={!canEdit} className="bg-navy text-navy-foreground hover:bg-navy/90">
+          <Calendar className="size-4 mr-2" /> Mark Attendance
+        </Button>
       </Card>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card className="p-5 lg:col-span-2">
-          <div className="flex items-center justify-between mb-3"><h3 className="font-semibold">Daily breakdown (14 days)</h3>
-            <Button variant="outline" size="sm" onClick={() => toast.info("Export (demo)")}><FileDown className="size-4 mr-2" />Export</Button>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Trend analysis chart */}
+        <Card className="p-5 lg:col-span-2 shadow-sm border">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="font-semibold text-foreground">Daily breakdown (14 days)</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">Aggregated login reports</p>
+            </div>
+            <div className="flex gap-1.5">
+              <Button variant="outline" size="sm" onClick={handleExportCSV}>CSV</Button>
+              <Button variant="outline" size="sm" onClick={handleExportExcel}>Excel</Button>
+              <Button variant="outline" size="sm" onClick={handlePrintPDF} className="flex items-center gap-1">
+                <FileDown className="size-3.5" /> PDF
+              </Button>
+            </div>
           </div>
           <div className="h-72">
             <ResponsiveContainer>
@@ -97,43 +528,242 @@ function AttendancePage() {
                 <YAxis fontSize={11} />
                 <Tooltip />
                 <Bar dataKey="Present" stackId="a" fill="#10b981" />
-                <Bar dataKey="Late" stackId="a" fill="#d4af37" />
+                <Bar dataKey="Late" stackId="a" fill="#b45309" />
                 <Bar dataKey="Absent" stackId="a" fill="#ef4444" />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
-        <Card className="p-5">
-          <h3 className="font-semibold mb-3">Today summary</h3>
+
+        {/* Breakdown counters */}
+        <Card className="p-5 shadow-sm border">
+          <h3 className="font-semibold text-foreground mb-4">Today Summary</h3>
           {[
-            ["Present", attendance.filter((a) => a.date === date && a.status === "Present").length, CheckCircle2, "text-emerald-600"],
-            ["Late", attendance.filter((a) => a.date === date && a.status === "Late").length, Clock, "text-gold"],
-            ["Absent", attendance.filter((a) => a.date === date && a.status === "Absent").length, XCircle, "text-rose-600"],
-          ].map(([l, v, I, c]: any) => (
-            <div key={l} className="flex items-center gap-3 p-3 rounded-lg border mb-2">
-              <I className={`size-5 ${c}`} /><div className="flex-1">{l}</div><div className="font-bold text-lg">{v}</div>
+            ["Present", attendance.filter((a) => a.date === date && a.status === "Present").length, CheckCircle2, "text-emerald-600", "bg-emerald-50 dark:bg-emerald-950/20"],
+            ["Late", attendance.filter((a) => a.date === date && a.status === "Late").length, Clock, "text-amber-600", "bg-amber-50 dark:bg-amber-950/20"],
+            ["Absent", attendance.filter((a) => a.date === date && a.status === "Absent").length, XCircle, "text-rose-600", "bg-rose-50 dark:bg-rose-950/20"],
+          ].map(([label, count, IconComponent, colorClass, bgClass]: any) => (
+            <div key={label} className={`flex items-center gap-4 p-4 rounded-xl border mb-3 ${bgClass} transition hover:scale-[1.01]`}>
+              <IconComponent className={`size-6 ${colorClass}`} />
+              <div className="flex-1">
+                <div className="font-medium text-foreground">{label}</div>
+                <div className="text-[10px] text-muted-foreground mt-0.5">Registered count for today</div>
+              </div>
+              <div className="font-bold text-2xl text-foreground">{count}</div>
             </div>
           ))}
         </Card>
       </div>
 
-      <Card className="mt-4 p-0 overflow-hidden">
-        <div className="p-4 border-b flex items-center justify-between"><h3 className="font-semibold">Monthly eligibility</h3>
-          <span className="text-xs text-muted-foreground">≥80% attendance → allowance eligible</span></div>
+      {/* Monthly eligibility tracking */}
+      <Card className="mt-6 p-0 overflow-hidden shadow-sm border">
+        <div className="p-4 border-b flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="font-semibold text-foreground">Monthly Attendance Eligibility Matrix</h3>
+            <p className="text-xs text-muted-foreground mt-0.5">Minimum 80% threshold required to authorize monthly allowance payout</p>
+          </div>
+          <Badge variant="outline" className="border-gold/40 text-gold self-start sm:self-auto">
+            Threshold: 80%
+          </Badge>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-muted/50 text-xs uppercase text-muted-foreground"><tr><th className="text-left p-3">Staff</th><th className="text-left p-3">Department</th><th className="text-left p-3">Attendance</th><th className="text-left p-3">Eligibility</th></tr></thead>
+            <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
+              <tr>
+                <th className="text-left p-4">Staff Name</th>
+                <th className="text-left p-4">Department</th>
+                <th className="text-left p-4">Attendance Level</th>
+                <th className="text-left p-4">Eligibility Status</th>
+              </tr>
+            </thead>
             <tbody>
-              {eligibility.slice(0, 20).map((s) => (
-                <tr key={s.id} className="border-t"><td className="p-3 font-medium">{s.fullName}</td><td className="p-3 text-muted-foreground">{s.department}</td>
-                  <td className="p-3"><div className="flex items-center gap-2"><div className="h-2 rounded-full bg-muted flex-1 max-w-32 overflow-hidden"><div className={`h-full ${s.eligible ? "bg-emerald-500" : "bg-rose-500"}`} style={{ width: `${s.pct}%` }} /></div><span className="text-xs font-mono">{s.pct}%</span></div></td>
-                  <td className="p-3"><Badge className={s.eligible ? "bg-emerald-500/15 text-emerald-700" : "bg-rose-500/15 text-rose-700"}>{s.eligible ? "Eligible" : "Not eligible"}</Badge></td>
+              {eligibility.slice(0, 15).map((s) => (
+                <tr key={s.id} className="border-t hover:bg-muted/10 transition-colors">
+                  <td className="p-4 font-medium text-foreground">{s.fullName}</td>
+                  <td className="p-4 text-muted-foreground">{s.department}</td>
+                  <td className="p-4">
+                    <div className="flex items-center gap-3">
+                      <div className="h-2 rounded-full bg-muted flex-1 max-w-48 overflow-hidden">
+                        <div
+                          className={`h-full ${s.eligible ? "bg-emerald-500" : "bg-rose-500"}`}
+                          style={{ width: `${s.pct}%` }}
+                        />
+                      </div>
+                      <span className="text-xs font-mono font-semibold text-foreground">{s.pct}%</span>
+                    </div>
+                  </td>
+                  <td className="p-4">
+                    <Badge className={s.eligible ? "bg-emerald-500/15 text-emerald-700 font-semibold" : "bg-rose-500/15 text-rose-700 font-semibold"}>
+                      {s.eligible ? "Eligible for Payout" : "Not Eligible"}
+                    </Badge>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </Card>
+
+      {/* QR Code Scanner Dialog Modal */}
+      <Dialog open={isScannerOpen} onOpenChange={setIsScannerOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-foreground">
+              <Camera className="size-5 text-navy" /> QR Code Attendance Scanner
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="my-2 space-y-4">
+            {/* Visual scan feed container */}
+            <div className="relative border-2 border-dashed border-navy/40 rounded-xl overflow-hidden bg-slate-950 aspect-video flex items-center justify-center">
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className={`absolute inset-0 size-full object-cover ${!cameraStream ? "hidden" : ""}`}
+              />
+              {!cameraStream && (
+                <div className="text-center p-6 text-slate-400 space-y-2">
+                  <Camera className="size-10 text-muted-foreground mx-auto animate-pulse" />
+                  <p className="text-xs">Camera stream request active</p>
+                  <p className="text-[10px] text-slate-500 max-w-xs mx-auto">
+                    To bypass camera permissions or simulate checking, please select a staff member from the simulation dropdown below.
+                  </p>
+                </div>
+              )}
+
+              {/* Red laser line scanner animation */}
+              <div className="absolute left-0 right-0 h-0.5 bg-rose-500 shadow-[0_0_10px_#ef4444] animate-bounce z-10" style={{ animationDuration: "2.5s" }} />
+
+              {/* Verified stamp overlay */}
+              {scanSuccessRecord && (
+                <div className="absolute inset-0 bg-emerald-950/80 backdrop-blur-sm z-20 flex flex-col items-center justify-center p-6 text-center text-white animate-fade-in">
+                  <div className="size-16 rounded-full bg-emerald-500 flex items-center justify-center mb-4 shadow-lg border border-white/20">
+                    <ShieldCheck className="size-10 text-white" />
+                  </div>
+                  <h3 className="text-xl font-bold tracking-tight">ATTENDANCE VERIFIED</h3>
+                  <div className="mt-2 text-sm max-w-sm">
+                    <p className="font-semibold text-emerald-300">{scanSuccessRecord.name}</p>
+                    <p className="text-xs text-slate-300 mt-0.5">Staff ID: {scanSuccessRecord.id}</p>
+                    <p className="text-[10px] bg-emerald-900/50 border border-emerald-500/20 px-2 py-0.5 rounded-full inline-block mt-2 font-mono">
+                      Timestamp: {scanSuccessRecord.timestamp}
+                    </p>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => setScanSuccessRecord(null)} className="mt-5 border-white/20 hover:bg-white/10 text-white bg-transparent">
+                    Scan Next Code
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {/* Sandbox selection simulator controls */}
+            <Card className="p-4 border bg-muted/30">
+              <div className="flex items-center gap-2 mb-2 text-xs font-bold text-muted-foreground uppercase">
+                <AlertCircle className="size-4 text-navy shrink-0" /> Scan Simulation Sandbox
+              </div>
+              <p className="text-[11px] text-muted-foreground mb-3 leading-relaxed">
+                Select a workforce staff card to simulate reading their dashboard QR Badge.
+              </p>
+              <div className="flex gap-2">
+                <div className="flex-1">
+                  <Select value={scanStaffId} onValueChange={setScanStaffId}>
+                    <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {staff.map((s) => (
+                        <SelectItem key={s.id} value={s.staffId}>
+                          {s.fullName} ({s.staffId})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button onClick={handleSimulateScan} className="bg-navy text-navy-foreground hover:bg-navy/90">
+                  Scan Code
+                </Button>
+              </div>
+            </Card>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsScannerOpen(false)}>
+              Close Scanner
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Verified Attendance Success Dialog Modal */}
+      <Dialog open={!!verifiedStaff} onOpenChange={(open) => { if (!open) setVerifiedStaff(null); }}>
+        <DialogContent className="max-w-md bg-white rounded-3xl p-6 border-slate-100 shadow-2xl text-center">
+          <DialogHeader>
+            <DialogTitle className="text-center font-black text-slate-900 tracking-tight flex items-center justify-center gap-2">
+              <ShieldCheck className="size-6 text-emerald-600 animate-bounce" />
+              ATTENDANCE VERIFIED
+            </DialogTitle>
+          </DialogHeader>
+
+          {verifiedStaff && (
+            <div className="my-4 space-y-5 flex flex-col items-center">
+              {/* Passport Photograph */}
+              <div className="relative size-32 rounded-2xl overflow-hidden border-2 border-emerald-500 shadow-md bg-slate-50">
+                {verifiedStaff.passport ? (
+                  <img
+                    src={verifiedStaff.passport}
+                    alt={verifiedStaff.fullName}
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <div className="size-full flex flex-col items-center justify-center text-slate-400 bg-slate-100 font-bold">
+                    <UserCircle className="size-16 text-slate-300" />
+                    <span className="text-[10px] uppercase font-semibold mt-1">No Passport</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Scanned Staff Details */}
+              <div className="space-y-1.5 w-full">
+                <h3 className="text-xl font-black text-slate-900 tracking-tight leading-snug">
+                  {verifiedStaff.fullName}
+                </h3>
+                <p className="text-xs font-semibold text-slate-500">
+                  {verifiedStaff.position} • {verifiedStaff.department}
+                </p>
+                <div className="flex justify-center gap-1.5 pt-1">
+                  <Badge variant="outline" className="border-emerald-200 text-emerald-700 bg-emerald-50 text-[10px] uppercase tracking-wider font-bold">
+                    Staff ID: {verifiedStaff.staffId}
+                  </Badge>
+                  <Badge variant="outline" className="border-slate-200 text-slate-700 bg-slate-50 text-[10px] uppercase tracking-wider font-bold font-mono">
+                    Time: {new Date().toLocaleTimeString()}
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="bg-emerald-50 border border-emerald-100/60 rounded-2xl p-4 w-full flex gap-3 items-center text-left text-xs text-emerald-800 font-bold">
+                <CheckCircle2 className="size-5 text-emerald-600 shrink-0" />
+                <div>
+                  <p>Attendance recorded successfully!</p>
+                  <p className="text-[10px] font-medium text-emerald-600/80 mt-0.5">Verification status is updated on dashboard and nominal rolls.</p>
+                </div>
+              </div>
+
+              <DialogFooter className="w-full">
+                <Button
+                  onClick={() => {
+                    setVerifiedStaff(null);
+                    setScanSuccessRecord(null);
+                    setIsScannerOpen(true); // Re-open scanner modal for the next verification
+                  }}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl h-11 font-semibold text-xs shadow-md"
+                >
+                  Verify Next Staff
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }
+

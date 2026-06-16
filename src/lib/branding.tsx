@@ -19,10 +19,17 @@ export interface Branding {
   smtpFromName: string;
   smtpFromEmail: string;
   smtpSecure: boolean;
+  faviconUrl?: string;
+  loginTitle?: string;
+  loginSubtitle?: string;
+  loginBgUrl?: string;
+  primaryColor?: string;
+  secondaryColor?: string;
+  footerText?: string;
 }
 
 export const DEFAULT_BRANDING: Branding = {
-  portalName: "GDU Staff Management Portal",
+  portalName: "GDU Staff Portal",
   tagline: "Kogi State Government",
   heroTitle: "GOVERNMENT DELIVERY UNIT (GDU)",
   heroSubtitle: "KOGI STATE GOVERNMENT",
@@ -37,7 +44,15 @@ export const DEFAULT_BRANDING: Branding = {
   smtpFromName: "GDU Portal",
   smtpFromEmail: "no-reply@gdu.gov.ng",
   smtpSecure: true,
+  faviconUrl: "",
+  loginTitle: "GDU staff Login section",
+  loginSubtitle: "Access and manage the Government Delivery Unit administration system.",
+  loginBgUrl: "",
+  primaryColor: "#1e3a8a",
+  secondaryColor: "#b45309",
+  footerText: "© 2026 Kogi State Government. All rights reserved.",
 };
+
 
 const KEY = "gdu:branding";
 const Ctx = createContext<{

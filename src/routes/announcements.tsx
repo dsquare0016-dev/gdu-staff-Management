@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Plus, Pin, Megaphone } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Loader } from "@/components/Loader";
 
 export const Route = createFileRoute("/announcements")({ component: AnnouncementsPage });
 
@@ -24,7 +25,7 @@ function AnnouncementsPage() {
   const canPublish = user ? CAN_PUBLISH.includes(user.role) : false;
 
   if (!user) {
-    return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Loading…</div>;
+    return <Loader />;
   }
 
   const create = () => {

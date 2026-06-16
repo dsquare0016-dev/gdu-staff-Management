@@ -44,6 +44,8 @@ export interface Staff {
   accountNumber: string;
   status: "Active" | "Inactive";
   passport?: string;
+  signature?: string;
+  retirementDate?: string;
   paymentStatus?: "Pending" | "Processing" | "Paid";
   approvalStatus?: "Pending" | "Approved" | "Declined";
   lastPaymentDate?: string;
@@ -73,7 +75,7 @@ export interface AllowanceRequest {
   month: string;
   attendancePct: number;
   amount: number;
-  status: "Pending" | "Approved" | "Declined" | "Paid" | "Processing";
+  status: "Pending" | "Approved" | "Declined" | "Paid" | "Processing" | "Verified";
   declineReason?: string;
   createdAt: string;
 }
@@ -115,6 +117,11 @@ export interface DocumentItem {
   owner: string;
   uploadedAt: string;
   status: "Pending" | "Approved" | "Rejected";
+  accessControl: "Only Me" | "Selected Users" | "All Users";
+  allowedUsers?: string[];
+  fileContent?: string;
+  fileSize?: number;
+  fileType?: string;
 }
 
 export interface AuditLog {
@@ -133,6 +140,9 @@ export interface ChatMessage {
   to: string;
   body: string;
   createdAt: string;
+  attachmentUrl?: string;
+  attachmentName?: string;
+  attachmentType?: string;
 }
 
 export interface PaymentHistory {

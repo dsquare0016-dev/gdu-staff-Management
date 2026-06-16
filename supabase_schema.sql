@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS staff (
   account_number TEXT,
   status TEXT NOT NULL,
   passport TEXT,
+  signature TEXT,
+  retirement_date TEXT,
   payment_status TEXT,
   approval_status TEXT,
   last_payment_date TEXT
@@ -106,7 +108,12 @@ CREATE TABLE IF NOT EXISTS documents (
   category TEXT NOT NULL,
   owner TEXT NOT NULL,
   uploaded_at TEXT NOT NULL,
-  status TEXT NOT NULL
+  status TEXT NOT NULL,
+  access_control TEXT,
+  allowed_users TEXT[],
+  file_content TEXT,
+  file_size NUMERIC,
+  file_type TEXT
 );
 
 -- 9. Audit Logs Table
@@ -126,7 +133,10 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   from_staff_id TEXT NOT NULL,
   to_staff_id TEXT NOT NULL,
   body TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  attachment_url TEXT,
+  attachment_name TEXT,
+  attachment_type TEXT
 );
 
 -- 11. Payment History Table

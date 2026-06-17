@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
 import { useCollection } from "@/lib/store";
+import { useAuth } from "@/lib/auth";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Bell, CheckCheck } from "lucide-react";
+import { Loader } from "@/components/Loader";
 
 export const Route = createFileRoute("/notifications")({ component: NotificationsPage });
 
@@ -15,8 +17,20 @@ const typeColor: Record<string, string> = {
 };
 
 function NotificationsPage() {
-  const [notifs, setNotifs] = useCollection("notifications");
+  const { user } = useAuth();
+  const [notifs, setNotifs, loading, error] = useCollection("notifications");
   const markAll = () => setNotifs(notifs.map((n) => ({ ...n, read: true })));
+
+  if (!user) {
+    return <Loader />;
+  }
+  if (loading) {
+    return <Loader />;
+  }
+  if (error) {
+    return <div className="p-4 text-red-600 bg-red-100 rounded">Failed to load notifications: {error}</div>;
+  }
+
   return (
     <AppShell title="Notifications">
       <div className="flex justify-end mb-3"><Button variant="outline" onClick={markAll}><CheckCheck className="size-4 mr-2" />Mark all read</Button></div>

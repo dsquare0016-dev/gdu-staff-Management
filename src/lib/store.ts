@@ -71,12 +71,12 @@ export function useCollection<K extends keyof Seeds>(key: K) {
     }
     return SEEDS[key];
   });
-  const [loading, setLoading] = useState(DATABASE_MODE === "supabase" && (key === "departments" || key === "announcements"));
+  const [loading, setLoading] = useState(DATABASE_MODE === "supabase" && (key === "departments" || key === "announcements" || key === "documents" || key === "notifications" || key === "tickets" || key === "paymentHistory" || key === "auditLogs"));
 
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (DATABASE_MODE === "mock" || (key !== "departments" && key !== "announcements")) {
+    if (DATABASE_MODE === "mock" || (key !== "departments" && key !== "announcements" && key !== "documents" && key !== "notifications" && key !== "tickets" && key !== "paymentHistory" && key !== "auditLogs")) {
       // Non-target collections or mock mode: use local data only
       setData(read(key, SEEDS[key]));
       setLoading(false);
@@ -90,7 +90,7 @@ export function useCollection<K extends keyof Seeds>(key: K) {
     async function loadData() {
       try {
         setLoading(true);
-        const { data: dbData, error } = await insforgeClient
+        const { data: dbData, error } = await insforgeClient.database
           .from(tableName)
           .select("*")
           .order("id", { ascending: true });
@@ -107,7 +107,7 @@ export function useCollection<K extends keyof Seeds>(key: K) {
             const seedData = SEEDS[key];
             if (seedData.length > 0) {
               const mappedSeed = mapObjKeys(seedData, camelToSnake);
-              const { error: seedError } = await insforgeClient.from(tableName).insert(mappedSeed);
+              const { error: seedError } = await insforgeClient.database.from(tableName).insert(mappedSeed);
               if (!seedError && active) {
                 setData(seedData);
               }
@@ -140,11 +140,11 @@ export function useCollection<K extends keyof Seeds>(key: K) {
     }
 
     // InsForge write (only for departments or announcements)
-    if (DATABASE_MODE === "supabase" && (key === "departments" || key === "announcements")) {
+    if (DATABASE_MODE === "supabase" && (key === "departments" || key === "announcements" || key === "documents" || key === "notifications" || key === "tickets" || key === "paymentHistory" || key === "auditLogs")) {
       try {
         const tableName = mapKeyToTable(key);
         const mappedNext = mapObjKeys(next, camelToSnake);
-        const { error } = await insforgeClient.from(tableName).upsert(mappedNext);
+        const { error } = await insforgeClient.database.from(tableName).upsert(mappedNext);
         if (error) throw error;
       } catch (err) {
         console.error(`InsForge write failed for ${key}, falling back to localStorage:`, err);

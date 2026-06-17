@@ -11,13 +11,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/lib/auth";
 import { Upload, Download, File, Eye, Trash2, ShieldAlert, Lock, Users, Globe, Search } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
+import { Loader } from "@/components/Loader";
 
 export const Route = createFileRoute("/documents")({ component: DocumentsPage });
 
 function DocumentsPage() {
   const { user } = useAuth();
-  const [docs, setDocs] = useCollection("documents");
+  const [docs, setDocs, loading, error] = useCollection("documents");
   const [staff] = useCollection("staff");
 
   const [name, setName] = useState("");
@@ -123,6 +123,18 @@ function DocumentsPage() {
     }
     return false;
   });
+
+  if (!user) {
+    return <Loader />;
+  }
+
+  if (loading) {
+    return <Loader />;
+  }
+
+  if (error) {
+    return (<div className="p-4 text-red-600 bg-red-100 rounded">Failed to load documents: {error}</div>);
+  }
 
   const formatBytes = (bytes: number) => {
     if (bytes === 0) return "0 Bytes";

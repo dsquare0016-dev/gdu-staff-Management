@@ -21,12 +21,27 @@ const stat = (s: string) => s === "Resolved" ? "bg-emerald-500/15 text-emerald-7
 
 function HelpdeskPage() {
   const { user } = useAuth();
-  const [tickets, setTickets] = useCollection("tickets");
+  const [tickets, setTickets, loading, error] = useCollection("tickets");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ subject: "", category: "Software", priority: "Medium" as any, description: "" });
 
   if (!user) {
     return <Loader />;
+  }
+
+  if (loading) {
+    return <Loader text="LOADING HELPDESK TICKETS..." />;
+  }
+
+  if (error) {
+    return (
+      <AppShell title="ICT Helpdesk">
+        <div className="p-4 bg-rose-500/10 border border-rose-500/20 text-rose-700 rounded-xl text-sm mb-4">
+          <p className="font-semibold">Failed to retrieve support tickets</p>
+          <p className="text-xs mt-1 text-rose-600">{error}</p>
+        </div>
+      </AppShell>
+    );
   }
 
   const submit = () => {

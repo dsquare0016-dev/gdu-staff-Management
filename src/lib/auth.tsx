@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { DEMO_USERS, DEMO_PASSWORD } from "@/lib/mock/seed";
 import type { User, Role } from "@/lib/types";
-import { supabase } from "@/integrations/supabase/client";
+import insforgeClient from "@/lib/insforgeClient";
 import { DATABASE_MODE } from "@/config/databaseMode";
 
 const SESSION_KEY = "gdu:session";
@@ -32,7 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (DATABASE_MODE === "supabase") {
       try {
-        const { data, error } = await supabase
+        const { data, error } = await insforgeClient.database
           .from("staff")
           .select("*")
           .or(`email.ilike.${emailOrId},staff_id.ilike.${emailOrId}`)

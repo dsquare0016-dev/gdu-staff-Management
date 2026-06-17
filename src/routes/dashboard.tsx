@@ -49,7 +49,7 @@ function DashboardPage() {
   const [allowances] = useCollection("allowances");
   const [announcements] = useCollection("announcements");
   const [departments] = useCollection("departments");
-  const [paymentHistory, setPaymentHistory] = useCollection("paymentHistory");
+  const [paymentHistory, setPaymentHistory, loadingPayments, errorPayments] = useCollection("paymentHistory");
 
   const today = new Date().toISOString().slice(0, 10);
   
@@ -157,6 +157,21 @@ function DashboardPage() {
 
   if (!user) {
     return <Loader />;
+  }
+
+  if (loadingPayments) {
+    return <Loader text="LOADING PAYROLL HISTORY..." />;
+  }
+
+  if (errorPayments) {
+    return (
+      <AppShell title="Dashboard">
+        <div className="p-4 bg-rose-500/10 border border-rose-500/20 text-rose-700 rounded-xl text-sm mb-4">
+          <p className="font-semibold">Failed to retrieve payroll history</p>
+          <p className="text-xs mt-1 text-rose-600">{errorPayments}</p>
+        </div>
+      </AppShell>
+    );
   }
 
   // Execute payment/approval update

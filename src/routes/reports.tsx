@@ -39,21 +39,6 @@ function ReportsPage() {
 
   // Tab State
   const [activeTab, setActiveTab] = useState<"overview" | "staff" | "attendance" | "payroll">("overview");
-
-  if (!user || user.role === "staff" || user.role === "adhoc") {
-    return (
-      <AppShell>
-        <div className="flex flex-col items-center justify-center min-h-[400px]">
-          <Card className="max-w-md p-8 text-center border-slate-100 shadow-xl rounded-3xl bg-white">
-            <h2 className="text-xl font-black text-rose-600 tracking-tight">Access Denied</h2>
-            <p className="text-sm text-slate-500 font-medium mt-2 leading-relaxed">
-              You do not have the required administrative permissions to access the workforce reports and analytics dashboard.
-            </p>
-          </Card>
-        </div>
-      </AppShell>
-    );
-  }
   const [timeFilter, setTimeFilter] = useState("This Month");
 
   // Data calculations
@@ -102,6 +87,21 @@ function ReportsPage() {
       };
     });
   }, [monthlyPayrollSum]);
+
+  if (!user || user.role === "staff" || user.role === "adhoc") {
+    return (
+      <AppShell>
+        <div className="flex flex-col items-center justify-center min-h-[400px]">
+          <Card className="max-w-md p-8 text-center border-slate-100 shadow-xl rounded-3xl bg-white">
+            <h2 className="text-xl font-black text-rose-600 tracking-tight">Access Denied</h2>
+            <p className="text-sm text-slate-500 font-medium mt-2 leading-relaxed">
+              You do not have the required administrative permissions to access the workforce reports and analytics dashboard.
+            </p>
+          </Card>
+        </div>
+      </AppShell>
+    );
+  }
 
   const handleRefresh = () => {
     toast.success("Analytics data refreshed successfully.");

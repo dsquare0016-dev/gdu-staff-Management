@@ -49,6 +49,11 @@ export interface Staff {
   paymentStatus?: "Pending" | "Processing" | "Paid";
   approvalStatus?: "Pending" | "Approved" | "Declined";
   lastPaymentDate?: string;
+  mda: string;
+  psn?: string;
+  nin?: string;
+  bvn?: string;
+  transferStatus: "Active / In Office" | "Transferred In" | "Transferred Out";
 }
 
 export interface Department {

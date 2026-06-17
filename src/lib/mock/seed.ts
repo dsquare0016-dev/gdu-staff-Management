@@ -65,6 +65,11 @@ export const STAFF: Staff[] = (() => {
       bankName: rnd(BANKS),
       accountNumber: `0${pad(10000000 + i * 7, 9)}`,
       status: "Active",
+      mda: "GDU Office",
+      psn: `PSN-${pad(10000 + i, 5)}`,
+      nin: `12345678901234${i % 10}`,
+      bvn: `98765432109876${i % 10}`,
+      transferStatus: "Active / In Office",
     });
   });
   for (let i = 0; i < 40; i++) {
@@ -94,6 +99,11 @@ export const STAFF: Staff[] = (() => {
       bankName: rnd(BANKS),
       accountNumber: `0${pad(20000000 + i * 13, 9)}`,
       status: i % 17 === 0 ? "Inactive" : "Active",
+      mda: rnd(["Ministry of Finance", "Ministry of Health", "Ministry of Education", "GDU HQ"]),
+      psn: `PSN-${pad(20000 + i, 5)}`,
+      nin: `1234567890${pad(10000 + i, 5)}`,
+      bvn: `9876543210${pad(10000 + i, 5)}`,
+      transferStatus: i % 20 === 0 ? "Transferred In" : i % 25 === 0 ? "Transferred Out" : "Active / In Office",
     });
   }
   return list;

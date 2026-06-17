@@ -153,10 +153,10 @@ export const NOTIFICATIONS: Notification[] = [
 ];
 
 export const TICKETS: Ticket[] = [
-  { id: "t1", subject: "Cannot access portal", category: "Login", priority: "High", status: "Open", description: "Receiving 401 on login attempt.", raisedBy: "GDU003", createdAt: new Date().toISOString() },
-  { id: "t2", subject: "Email not syncing", category: "Email", priority: "Medium", status: "In Progress", description: "Outlook not receiving mail since morning.", raisedBy: "GDU004", createdAt: new Date(Date.now() - 86400000).toISOString() },
-  { id: "t3", subject: "Password reset", category: "Account", priority: "Low", status: "Resolved", description: "Requested a password reset.", raisedBy: "GDU008", createdAt: new Date(Date.now() - 3 * 86400000).toISOString() },
-  { id: "t4", subject: "Printer offline", category: "Hardware", priority: "Medium", status: "Escalated", description: "Floor 2 printer unavailable.", raisedBy: "GDU002", createdAt: new Date(Date.now() - 2 * 86400000).toISOString() },
+  { id: "t1", subject: "Cannot access portal", category: "Login", priority: "High", status: "Open", description: "Receiving 401 on login attempt.", raisedBy: "GDU003", createdAt: new Date().toISOString(), read: false },
+  { id: "t2", subject: "Email not syncing", category: "Email", priority: "Medium", status: "In Progress", description: "Outlook not receiving mail since morning.", raisedBy: "GDU004", createdAt: new Date(Date.now() - 86400000).toISOString(), read: false },
+  { id: "t3", subject: "Password reset", category: "Account", priority: "Low", status: "Resolved", description: "Requested a password reset.", raisedBy: "GDU008", createdAt: new Date(Date.now() - 3 * 86400000).toISOString(), read: true },
+  { id: "t4", subject: "Printer offline", category: "Hardware", priority: "Medium", status: "Escalated", description: "Floor 2 printer unavailable.", raisedBy: "GDU002", createdAt: new Date(Date.now() - 2 * 86400000).toISOString(), read: false },
 ];
 
 export const DOCUMENTS: DocumentItem[] = [

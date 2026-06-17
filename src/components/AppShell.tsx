@@ -47,7 +47,26 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
   const { user, logout, loading } = useAuth();
   const { branding } = useBranding();
   const [staff] = useCollection("staff");
+  const [chatMessages] = useCollection("chatMessages");
+  const [tickets] = useCollection("tickets");
   const { matrix, roles } = useRolesAndPermissions();
+
+  // Unread badge counts calculation
+  const unreadChatsCount = user
+    ? chatMessages.filter((m) => m.to === user.staffId && !m.read).length
+    : 0;
+
+  const isTicketManager = user
+    ? ["super_admin", "admin", "ict", "dg", "technical_assistant"].includes(user.role)
+    : false;
+  const pendingTicketsCount = user
+    ? tickets.filter(
+        (t) =>
+          !t.read &&
+          (t.status === "Open" || t.status === "In Progress" || t.status === "Escalated") &&
+          (isTicketManager || t.raisedBy === user.staffId)
+      ).length
+    : 0;
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -203,6 +222,14 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
           {nav.map((item) => {
             const active = pathname === item.to || pathname.startsWith(item.to + "/");
             const Icon = item.icon;
+            
+            let badgeCount = 0;
+            if (item.to === "/chat") {
+              badgeCount = unreadChatsCount;
+            } else if (item.to === "/helpdesk") {
+              badgeCount = pendingTicketsCount;
+            }
+
             return (
               <Link
                 key={item.to}
@@ -216,7 +243,14 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
               >
                 <Icon className="size-4" />
                 <span className="truncate">{item.label}</span>
-                {active && <span className="ml-auto size-1.5 rounded-full bg-sidebar-primary" />}
+                {badgeCount > 0 && (
+                  <span className="ml-auto bg-amber-500 text-white font-extrabold text-[10px] px-2 py-0.5 rounded-full min-w-[20px] text-center shadow-sm shrink-0">
+                    {badgeCount}
+                  </span>
+                )}
+                {active && badgeCount === 0 && (
+                  <span className="ml-auto size-1.5 rounded-full bg-sidebar-primary" />
+                )}
               </Link>
             );
           })}

@@ -24,7 +24,18 @@ const SEEDS: Seeds = {
   staff: STAFF, departments: DEPARTMENTS, attendance: ATTENDANCE,
   allowances: ALLOWANCES, announcements: ANNOUNCEMENTS, notifications: NOTIFICATIONS,
   tickets: TICKETS, documents: DOCUMENTS, auditLogs: AUDIT_LOGS,
-  chatMessages: [],
+  chatMessages: [
+    { id: "m1_1", from: "GDU003", to: "GDU001", body: "Hello Ibrahim, please review the registration form.", createdAt: new Date(Date.now() - 3600000).toISOString(), read: false },
+    { id: "m1_2", from: "GDU004", to: "GDU001", body: "Draft report is ready for your signature.", createdAt: new Date(Date.now() - 1800000).toISOString(), read: false },
+    { id: "m2_1", from: "GDU001", to: "GDU002", body: "Hi Amina, did you approve the new HR document?", createdAt: new Date(Date.now() - 7200000).toISOString(), read: false },
+    { id: "m2_2", from: "GDU003", to: "GDU002", body: "Please check the department settings.", createdAt: new Date(Date.now() - 3600000).toISOString(), read: false },
+    { id: "m3_1", from: "GDU002", to: "GDU003", body: "Chidinma, the program agenda has been updated.", createdAt: new Date(Date.now() - 5400000).toISOString(), read: false },
+    { id: "m_others", from: "GDU001", to: "GDU004", body: "Musa, please check the monthly budget projections.", createdAt: new Date().toISOString(), read: false },
+    { id: "m_others2", from: "GDU001", to: "GDU005", body: "Dr. Abdullahi, we are ready for the review meeting.", createdAt: new Date().toISOString(), read: false },
+    { id: "m_others3", from: "GDU001", to: "GDU006", body: "Fatima, please print the TA brief.", createdAt: new Date().toISOString(), read: false },
+    { id: "m_others4", from: "GDU001", to: "GDU007", body: "Samuel, the database migration needs verification.", createdAt: new Date().toISOString(), read: false },
+    { id: "m_others5", from: "GDU001", to: "GDU008", body: "Grace, please publish the media release.", createdAt: new Date().toISOString(), read: false },
+  ],
   paymentHistory: [],
 };
 
@@ -75,10 +86,38 @@ export function useCollection<K extends keyof Seeds>(key: K) {
 
   const [error, setError] = useState<string | null>(null);
 
+  // Sync state between different useCollection instances
+  useEffect(() => {
+    const handleUpdate = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      if (customEvent.detail && customEvent.detail.key === key) {
+        setData(customEvent.detail.next);
+      }
+    };
+    window.addEventListener("gdu:collection_updated", handleUpdate);
+    return () => {
+      window.removeEventListener("gdu:collection_updated", handleUpdate);
+    };
+  }, [key]);
+
   useEffect(() => {
     if (DATABASE_MODE === "mock" || (key !== "departments" && key !== "announcements" && key !== "documents" && key !== "notifications" && key !== "tickets" && key !== "paymentHistory" && key !== "auditLogs")) {
       // Non-target collections or mock mode: use local data only
-      setData(read(key, SEEDS[key]));
+      const localData = read(key, SEEDS[key]);
+      if (key === "chatMessages" && (!localData || localData.length === 0)) {
+        setData(SEEDS.chatMessages);
+        write(key, SEEDS.chatMessages);
+      } else if (key === "staff" && Array.isArray(localData)) {
+        const hasNewFields = localData.some(s => s.transferStatus !== undefined);
+        if (!hasNewFields) {
+          setData(SEEDS.staff);
+          write(key, SEEDS.staff);
+        } else {
+          setData(localData);
+        }
+      } else {
+        setData(localData);
+      }
       setLoading(false);
       return;
     }
@@ -134,6 +173,9 @@ export function useCollection<K extends keyof Seeds>(key: K) {
 
   const update = useCallback(async (next: Seeds[K]) => {
     setData(next);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("gdu:collection_updated", { detail: { key, next } }));
+    }
     if (DATABASE_MODE === "mock") {
       write(key, next);
       return;
@@ -143,7 +185,13 @@ export function useCollection<K extends keyof Seeds>(key: K) {
     if (DATABASE_MODE === "supabase" && (key === "departments" || key === "announcements" || key === "documents" || key === "notifications" || key === "tickets" || key === "paymentHistory" || key === "auditLogs")) {
       try {
         const tableName = mapKeyToTable(key);
-        const mappedNext = mapObjKeys(next, camelToSnake);
+        let mappedNext = mapObjKeys(next, camelToSnake);
+        if (key === "tickets" && Array.isArray(mappedNext)) {
+          mappedNext = mappedNext.map((t: any) => {
+            const { read, ...rest } = t;
+            return rest;
+          });
+        }
         const { error } = await insforgeClient.database.from(tableName).upsert(mappedNext);
         if (error) throw error;
       } catch (err) {

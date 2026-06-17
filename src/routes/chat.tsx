@@ -142,6 +142,22 @@ function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [activeMessages.length, active, tab]);
 
+  // Mark messages from active contact as read
+  useEffect(() => {
+    if (!user || tab !== "chats" || !active) return;
+    const unreadFromActive = chatMessages.some(
+      (m) => m.from === active && m.to === user.staffId && !m.read
+    );
+    if (unreadFromActive) {
+      const updated = chatMessages.map((m) =>
+        m.from === active && m.to === user.staffId && !m.read
+          ? { ...m, read: true }
+          : m
+      );
+      setChatMessages(updated);
+    }
+  }, [active, user, chatMessages, tab, setChatMessages]);
+
   // Audio tone oscillators generator for calling sound effects
   const playDialTone = () => {
     try {
@@ -347,6 +363,7 @@ function ChatPage() {
       attachmentUrl: attachmentData?.url,
       attachmentName: attachmentData?.name,
       attachmentType: attachmentData?.type,
+      read: false,
     };
 
     setChatMessages([...chatMessages, newMsg]);
@@ -361,6 +378,7 @@ function ChatPage() {
           to: active,
           body: `Thanks for posting in the group! Let's follow up on this query.`,
           createdAt: new Date().toISOString(),
+          read: false,
         };
         setChatMessages([...chatMessagesRef.current, botMsg]);
       }, 1500);

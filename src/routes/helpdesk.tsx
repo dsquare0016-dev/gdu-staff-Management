@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Plus, LifeBuoy } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { Loader } from "@/components/Loader";
 
@@ -24,6 +24,20 @@ function HelpdeskPage() {
   const [tickets, setTickets, loading, error] = useCollection("tickets");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ subject: "", category: "Software", priority: "Medium" as any, description: "" });
+
+  // Mark all tickets as read when visiting helpdesk page
+  useEffect(() => {
+    if (!user) return;
+    const hasUnread = tickets.some(t => !t.read && (user.role === "ict" || user.role === "super_admin" || t.raisedBy === user.staffId));
+    if (hasUnread) {
+      const updated = tickets.map(t => 
+        !t.read && (user.role === "ict" || user.role === "super_admin" || t.raisedBy === user.staffId)
+          ? { ...t, read: true }
+          : t
+      );
+      setTickets(updated);
+    }
+  }, [user, tickets, setTickets]);
 
   if (!user) {
     return <Loader />;
@@ -45,13 +59,13 @@ function HelpdeskPage() {
   }
 
   const submit = () => {
-    setTickets([{ id: uid(), subject: form.subject, category: form.category, priority: form.priority, status: "Open", description: form.description, raisedBy: user!.staffId, createdAt: new Date().toISOString() }, ...tickets]);
+    setTickets([{ id: uid(), subject: form.subject, category: form.category, priority: form.priority, status: "Open", description: form.description, raisedBy: user!.staffId, createdAt: new Date().toISOString(), read: false }, ...tickets]);
     setOpen(false); setForm({ subject: "", category: "Software", priority: "Medium", description: "" });
     toast.success("Ticket submitted");
   };
 
   const update = (id: string, status: any) => {
-    setTickets(tickets.map((t) => t.id === id ? { ...t, status } : t));
+    setTickets(tickets.map((t) => t.id === id ? { ...t, status, read: false } : t));
     toast.success(`Ticket ${status}`);
   };
 

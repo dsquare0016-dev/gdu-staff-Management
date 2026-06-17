@@ -27,6 +27,12 @@ const CAN_EDIT_STAFF = ["super_admin", "ict", "dg", "technical_assistant"] as co
 // Roles who can reassign roles / permissions.
 const CAN_REASSIGN_ROLES = ["super_admin", "ict", "dg", "technical_assistant"] as const;
 
+const maskSensitive = (val?: string) => {
+  if (!val) return "—";
+  if (val.length <= 4) return val;
+  return "*".repeat(val.length - 4) + val.slice(-4);
+};
+
 function StaffPage() {
   const { user } = useAuth();
   const [staff, setStaff] = useCollection("staff");
@@ -34,6 +40,7 @@ function StaffPage() {
   const [dept, setDept] = useState("all");
   const [role, setRole] = useState("all");
   const [status, setStatus] = useState("all");
+  const [transferFilter, setTransferFilter] = useState("all");
   const [viewing, setViewing] = useState<Staff | null>(null);
   const [editing, setEditing] = useState<Staff | null>(null);
   const [adding, setAdding] = useState(false);
@@ -49,8 +56,9 @@ function StaffPage() {
     (q === "" || s.fullName.toLowerCase().includes(q.toLowerCase()) || s.staffId.toLowerCase().includes(q.toLowerCase())) &&
     (dept === "all" || s.department === dept) &&
     (role === "all" || s.role === role) &&
-    (status === "all" || s.status === status)
-  ), [scoped, q, dept, role, status]);
+    (status === "all" || s.status === status) &&
+    (transferFilter === "all" || s.transferStatus === transferFilter)
+  ), [scoped, q, dept, role, status, transferFilter]);
 
   if (!user) {
     return <Loader />;
@@ -81,6 +89,11 @@ function StaffPage() {
       bankName: data.bankName || "",
       accountNumber: data.accountNumber || "",
       status: "Active",
+      mda: data.mda || "",
+      psn: data.psn || "",
+      nin: data.nin || "",
+      bvn: data.bvn || "",
+      transferStatus: data.transferStatus || "Active / In Office",
     };
     setStaff([newS, ...staff]);
     toast.success("Staff added");
@@ -149,6 +162,14 @@ function StaffPage() {
             <Select value={status} onValueChange={setStatus}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="all">All Status</SelectItem><SelectItem value="Active">Active</SelectItem><SelectItem value="Inactive">Inactive</SelectItem></SelectContent>
             </Select>
+            <Select value={transferFilter} onValueChange={setTransferFilter}><SelectTrigger className="w-44"><SelectValue placeholder="Transfer Status" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Transfer Status</SelectItem>
+                <SelectItem value="Active / In Office">Active / In Office</SelectItem>
+                <SelectItem value="Transferred In">Transferred In</SelectItem>
+                <SelectItem value="Transferred Out">Transferred Out</SelectItem>
+              </SelectContent>
+            </Select>
             <Button variant="outline" onClick={exportPDF} className="h-9 gap-1.5"><FileDown className="size-4" />PDF</Button>
             <Button variant="outline" onClick={exportCSV} className="h-9 gap-1.5"><FileDown className="size-4" />Excel</Button>
             {canEditStaff && (
@@ -165,7 +186,7 @@ function StaffPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground">
-              <tr><th className="text-left p-3">Staff</th><th className="text-left p-3">Staff ID</th><th className="text-left p-3">Department</th><th className="text-left p-3">Grade</th><th className="text-left p-3">Role</th><th className="text-left p-3">Status</th><th className="text-right p-3">Actions</th></tr>
+              <tr><th className="text-left p-3">Staff</th><th className="text-left p-3">Staff ID</th><th className="text-left p-3">Department</th><th className="text-left p-3">Mother MDA</th><th className="text-left p-3">Grade</th><th className="text-left p-3">Transfer Status</th><th className="text-left p-3">Role</th><th className="text-left p-3">Status</th><th className="text-right p-3">Actions</th></tr>
             </thead>
             <tbody>
               {filtered.map((s) => (
@@ -184,7 +205,17 @@ function StaffPage() {
                   </td>
                   <td className="p-3 font-mono text-xs">{s.staffId}</td>
                   <td className="p-3">{s.department}</td>
+                  <td className="p-3 text-xs">{s.mda || "—"}</td>
                   <td className="p-3">{s.gradeLevel} · {s.step}</td>
+                  <td className="p-3">
+                    <Badge variant="outline" className={
+                      s.transferStatus === "Active / In Office" ? "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900 dark:bg-blue-950/30" :
+                      s.transferStatus === "Transferred In" ? "border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-900 dark:bg-purple-950/30" :
+                      "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/30"
+                    }>
+                      {s.transferStatus || "Active / In Office"}
+                    </Badge>
+                  </td>
                   <td className="p-3"><Badge variant="outline">{ROLES_LIST.find(r => r.role === s.role)?.label ?? s.role}</Badge></td>
                   <td className="p-3"><Badge className={s.status === "Active" ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20" : "bg-rose-500/15 text-rose-700"}>{s.status}</Badge></td>
                   <td className="p-3 text-right">
@@ -195,7 +226,7 @@ function StaffPage() {
                   </td>
                 </tr>
               ))}
-              {filtered.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">No staff match the filters.</td></tr>}
+              {filtered.length === 0 && <tr><td colSpan={9} className="p-8 text-center text-muted-foreground">No staff match the filters.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -225,13 +256,18 @@ function StaffPage() {
                 <Card className="p-4 col-span-2 grid grid-cols-2 gap-3 text-sm">
                   {Object.entries({
                     Email: viewing.email, Phone: viewing.phone, Department: viewing.department,
+                    "Mother MDA": viewing.mda || "—",
                     Rank: viewing.rank, Grade: `${viewing.gradeLevel} · ${viewing.step}`,
                     Employed: viewing.employmentDate, "Retirement Date": viewing.retirementDate || "—",
+                    "Transfer Status": viewing.transferStatus || "Active / In Office",
                     Qualification: viewing.qualification,
                     Gender: viewing.gender, DOB: viewing.dob, State: viewing.state,
-                    LGA: viewing.lga, "Next of Kin": viewing.nextOfKin,
+                    LGA: viewing.lga || "—", "Next of Kin": viewing.nextOfKin,
                     "Account Name": viewing.accountName, Bank: viewing.bankName,
                     "Account No.": viewing.accountNumber,
+                    "PSN": viewing.psn || "—",
+                    "NIN": (user.role === "super_admin" || user.role === "admin") ? (viewing.nin || "—") : maskSensitive(viewing.nin),
+                    "BVN": (user.role === "super_admin" || user.role === "admin") ? (viewing.bvn || "—") : maskSensitive(viewing.bvn),
                   }).map(([k, v]) => (
                     <div key={k}><div className="text-[10px] uppercase tracking-wider text-muted-foreground">{k}</div><div className="font-medium">{v || "—"}</div></div>
                   ))}
@@ -261,13 +297,47 @@ function StaffFormDialog({ title, initial, onSubmit, submitLabel, canReassignRol
     employmentDate: new Date().toISOString().slice(0, 10),
     gender: "Male",
     department: "Administration",
-    role: "staff"
+    role: "staff",
+    transferStatus: "Active / In Office"
   });
   const { user: currentUser } = useAuth();
   const isSuperAdmin = currentUser?.role === "super_admin";
   const isEdit = !!initial?.id;
+  const canSeeSensitive = isSuperAdmin || currentUser?.role === "admin";
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleSubmit = () => {
+    if (!data.fullName?.trim()) {
+      toast.error("Full Name is required");
+      return;
+    }
+    if (!data.email?.trim()) {
+      toast.error("Email is required");
+      return;
+    }
+    if (!data.lga?.trim()) {
+      toast.error("Local Government Area (LGA) is required");
+      return;
+    }
+    if (!data.mda?.trim()) {
+      toast.error("Current/Mother MDA is required");
+      return;
+    }
+    if (!data.transferStatus) {
+      toast.error("Transfer Status is required");
+      return;
+    }
+    if (data.nin && !/^\d{15}$/.test(data.nin)) {
+      toast.error("NIN must be exactly 15 digits");
+      return;
+    }
+    if (data.bvn && !/^\d{15}$/.test(data.bvn)) {
+      toast.error("BVN must be exactly 15 digits");
+      return;
+    }
+    onSubmit(data);
+  };
 
   const handleFileChange = async (file: File | undefined) => {
     if (!file) return;
@@ -372,6 +442,10 @@ function StaffFormDialog({ title, initial, onSubmit, submitLabel, canReassignRol
                 <Label className="text-xs">State of Origin</Label>
                 <Input value={data.state || ""} onChange={(e) => setData({ ...data, state: e.target.value })} placeholder="e.g. Kogi" />
               </div>
+              <div>
+                <Label className="text-xs">Local Government (LGA) *</Label>
+                <Input value={data.lga || ""} onChange={(e) => setData({ ...data, lga: e.target.value })} placeholder="e.g. Lokoja" required />
+              </div>
               <div className="sm:col-span-2">
                 <Label className="text-xs">Qualification</Label>
                 <Input value={data.qualification || ""} onChange={(e) => setData({ ...data, qualification: e.target.value })} placeholder="e.g. M.Sc Computer Science" />
@@ -456,6 +530,25 @@ function StaffFormDialog({ title, initial, onSubmit, submitLabel, canReassignRol
                 className={(!isSuperAdmin || isEdit) ? "bg-muted/40 cursor-not-allowed font-mono" : "font-mono"}
               />
             </div>
+            <div>
+              <Label className="text-xs">Current/Mother MDA *</Label>
+              <Input value={data.mda || ""} onChange={(e) => setData({ ...data, mda: e.target.value })} placeholder="e.g. Ministry of Finance" required />
+            </div>
+            <div>
+              <Label className="text-xs">Personal Subhead Number (PSN)</Label>
+              <Input value={data.psn || ""} onChange={(e) => setData({ ...data, psn: e.target.value })} placeholder="e.g. PSN-12345" />
+            </div>
+            <div>
+              <Label className="text-xs">Transfer Status *</Label>
+              <Select value={data.transferStatus || "Active / In Office"} onValueChange={(v) => setData({ ...data, transferStatus: v as any })}>
+                <SelectTrigger><SelectValue placeholder="Select transfer status" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Active / In Office">Active / In Office</SelectItem>
+                  <SelectItem value="Transferred In">Transferred In</SelectItem>
+                  <SelectItem value="Transferred Out">Transferred Out</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </div>
 
@@ -479,11 +572,40 @@ function StaffFormDialog({ title, initial, onSubmit, submitLabel, canReassignRol
             </div>
           </div>
         </div>
+
+        {/* SENSITIVE INFORMATION */}
+        <div className="space-y-3 pt-3 border-t">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-300 flex items-center gap-1.5">
+            <UserCircle className="size-4 text-rose-500" /> Sensitive Information (NIN / BVN)
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <Label className="text-xs">National Identification Number (NIN)</Label>
+              <Input 
+                value={canSeeSensitive ? (data.nin || "") : maskSensitive(data.nin)} 
+                onChange={(e) => { if (canSeeSensitive) setData({ ...data, nin: e.target.value }); }} 
+                disabled={!canSeeSensitive} 
+                placeholder="15-digit NIN" 
+                maxLength={15} 
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Bank Verification Number (BVN)</Label>
+              <Input 
+                value={canSeeSensitive ? (data.bvn || "") : maskSensitive(data.bvn)} 
+                onChange={(e) => { if (canSeeSensitive) setData({ ...data, bvn: e.target.value }); }} 
+                disabled={!canSeeSensitive} 
+                placeholder="15-digit BVN" 
+                maxLength={15} 
+              />
+            </div>
+          </div>
+        </div>
       </div>
 
       <DialogFooter className="p-4 border-t bg-slate-50/50 dark:bg-slate-900/50 shrink-0 flex items-center justify-end gap-2">
         <DialogTrigger asChild><Button variant="outline" className="rounded-lg h-9">Cancel</Button></DialogTrigger>
-        <Button onClick={() => onSubmit(data)} className="bg-navy text-navy-foreground hover:bg-navy/90 rounded-lg h-9 px-6 font-semibold">
+        <Button onClick={handleSubmit} className="bg-navy text-navy-foreground hover:bg-navy/90 rounded-lg h-9 px-6 font-semibold">
           {submitLabel}
         </Button>
       </DialogFooter>

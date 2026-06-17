@@ -113,6 +113,7 @@ export interface Ticket {
   description: string;
   raisedBy: string;
   createdAt: string;
+  read?: boolean;
 }
 
 export interface DocumentItem {
@@ -148,6 +149,7 @@ export interface ChatMessage {
   attachmentUrl?: string;
   attachmentName?: string;
   attachmentType?: string;
+  read?: boolean;
 }
 
 export interface PaymentHistory {

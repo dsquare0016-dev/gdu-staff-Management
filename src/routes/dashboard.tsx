@@ -2,9 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
 import { StatCard } from "@/components/StatCard";
 import { SectionCard } from "@/components/SectionCard";
-import { useAuth } from "@/lib/auth";
+import { useAuth, useActiveUserCount } from "@/lib/auth";
 import { useCollection, uid } from "@/lib/store";
-import { Users, CheckCircle2, Clock, XCircle, Wallet, Bell, Cake, LogOut, TrendingUp, Activity, UserCircle, Landmark, Search, ShieldCheck, ArrowUpDown } from "lucide-react";
+import { Users, CheckCircle2, Clock, XCircle, Wallet, Bell, Cake, LogOut, TrendingUp, Activity, UserCircle, Landmark, Search, ShieldCheck, ArrowUpDown, ShieldAlert } from "lucide-react";
 import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid,
   PieChart, Pie, Cell, Legend, BarChart, Bar
@@ -44,6 +44,7 @@ const getSalaryForStaff = (s: any) => {
 
 function DashboardPage() {
   const { user } = useAuth();
+  const activeUserCount = useActiveUserCount();
   const [staff, setStaff] = useCollection("staff");
   const [attendance] = useCollection("attendance");
   const [allowances] = useCollection("allowances");
@@ -56,6 +57,17 @@ function DashboardPage() {
   // Dashboard access roles
   const hasFullDashboard = user ? ["admin", "dg", "ict", "technical_assistant", "super_admin"].includes(user.role) : false;
   const isAccounts = user ? user.role === "accounts" : false;
+
+  // Check if bypass is enabled in localStorage
+  const isBypassEnabled = useMemo(() => {
+    try {
+      const raw = localStorage.getItem("gdu:security_policies");
+      if (raw) {
+        return !!JSON.parse(raw).allowUnverifiedAdminLogin;
+      }
+    } catch {}
+    return false;
+  }, []);
 
   // State for toggling dashboard view mode
   const [viewMode, setViewMode] = useState<"org" | "accounts" | "personal">(() => {
@@ -102,7 +114,10 @@ function DashboardPage() {
   }));
   const COLORS = ["#1f2a55", "#d4af37", "#7c4dff", "#ef4444", "#10b981"];
 
-  const birthdays = staff.slice(0, 3).map((s) => ({ name: s.fullName, date: s.dob.slice(5) }));
+  const birthdays = staff
+    .filter((s) => s.dob)
+    .slice(0, 3)
+    .map((s) => ({ name: s.fullName, date: s.dob.slice(5) }));
   const retirements = staff.slice(3, 6).map((s) => ({ name: s.fullName, in: `${1 + Math.floor(Math.random()*9)} mo` }));
 
   // 2. Calculations for Personal View
@@ -248,6 +263,12 @@ function DashboardPage() {
 
   return (
     <AppShell title={`Welcome back, ${user?.name.split(" ")[0]}`}>
+      {user?.role === "super_admin" && isBypassEnabled && (
+        <div className="mb-6 p-4 bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 rounded-xl text-xs flex items-center gap-2 font-medium">
+          <ShieldAlert className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <span>Email verification bypass is enabled for admin roles.</span>
+        </div>
+      )}
       {/* View Segmented Tabs */}
       {(hasFullDashboard || isAccounts) && (
         <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as any)} className="mb-6">
@@ -273,7 +294,7 @@ function DashboardPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <StatCard label="Pending Allowances" value={orgPending} icon={Wallet} accent="gold" />
             <StatCard label="Approved / Paid" value={orgApproved} icon={CheckCircle2} accent="green" />
-            <StatCard label="Active Users" value={8} icon={Activity} accent="navy" trend="Live now" />
+            <StatCard label="Active Users" value={activeUserCount} icon={Activity} accent="navy" trend="Live now" />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

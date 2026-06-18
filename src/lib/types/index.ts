@@ -152,6 +152,22 @@ export interface ChatMessage {
   read?: boolean;
 }
 
+export interface ChatGroup {
+  id: string;
+  name: string;
+  description: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface ChatGroupMember {
+  id: string;
+  groupId: string;
+  staffId: string;
+  role: "admin" | "member";
+  joinedAt: string;
+}
+
 export interface PaymentHistory {
   id: string;
   staffId: string;

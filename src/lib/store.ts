@@ -8,7 +8,8 @@ import {
 } from "@/lib/mock/seed";
 import type {
   Staff, Department, AttendanceRecord, AllowanceRequest, Announcement,
-  Notification, Ticket, DocumentItem, AuditLog, ChatMessage, PaymentHistory
+  Notification, Ticket, DocumentItem, AuditLog, ChatMessage, PaymentHistory,
+  ChatGroup, ChatGroupMember
 } from "@/lib/types";
 
 type Seeds = {
@@ -18,25 +19,39 @@ type Seeds = {
   auditLogs: AuditLog[];
   chatMessages: ChatMessage[];
   paymentHistory: PaymentHistory[];
+  chatGroups: ChatGroup[];
+  chatGroupMembers: ChatGroupMember[];
 };
+
+if (typeof window !== "undefined") {
+  const RESET_VERSION = "20260618_v2";
+  const currentReset = localStorage.getItem("gdu:data_reset_ver");
+  if (currentReset !== RESET_VERSION) {
+    const keysToReset = [
+      "staff", "departments", "attendance", "allowances", "announcements", 
+      "notifications", "tickets", "documents", "auditLogs", 
+      "chatMessages", "paymentHistory", "chatGroups", "chatGroupMembers"
+    ];
+    keysToReset.forEach(k => {
+      localStorage.removeItem(k);
+      localStorage.removeItem(`gdu:seeded:${k}`);
+    });
+    localStorage.setItem("gdu:data_reset_ver", RESET_VERSION);
+  }
+}
 
 const SEEDS: Seeds = {
   staff: STAFF, departments: DEPARTMENTS, attendance: ATTENDANCE,
   allowances: ALLOWANCES, announcements: ANNOUNCEMENTS, notifications: NOTIFICATIONS,
   tickets: TICKETS, documents: DOCUMENTS, auditLogs: AUDIT_LOGS,
-  chatMessages: [
-    { id: "m1_1", from: "GDU003", to: "GDU001", body: "Hello Ibrahim, please review the registration form.", createdAt: new Date(Date.now() - 3600000).toISOString(), read: false },
-    { id: "m1_2", from: "GDU004", to: "GDU001", body: "Draft report is ready for your signature.", createdAt: new Date(Date.now() - 1800000).toISOString(), read: false },
-    { id: "m2_1", from: "GDU001", to: "GDU002", body: "Hi Amina, did you approve the new HR document?", createdAt: new Date(Date.now() - 7200000).toISOString(), read: false },
-    { id: "m2_2", from: "GDU003", to: "GDU002", body: "Please check the department settings.", createdAt: new Date(Date.now() - 3600000).toISOString(), read: false },
-    { id: "m3_1", from: "GDU002", to: "GDU003", body: "Chidinma, the program agenda has been updated.", createdAt: new Date(Date.now() - 5400000).toISOString(), read: false },
-    { id: "m_others", from: "GDU001", to: "GDU004", body: "Musa, please check the monthly budget projections.", createdAt: new Date().toISOString(), read: false },
-    { id: "m_others2", from: "GDU001", to: "GDU005", body: "Dr. Abdullahi, we are ready for the review meeting.", createdAt: new Date().toISOString(), read: false },
-    { id: "m_others3", from: "GDU001", to: "GDU006", body: "Fatima, please print the TA brief.", createdAt: new Date().toISOString(), read: false },
-    { id: "m_others4", from: "GDU001", to: "GDU007", body: "Samuel, the database migration needs verification.", createdAt: new Date().toISOString(), read: false },
-    { id: "m_others5", from: "GDU001", to: "GDU008", body: "Grace, please publish the media release.", createdAt: new Date().toISOString(), read: false },
-  ],
+  chatMessages: [],
   paymentHistory: [],
+  chatGroups: [
+    { id: "g_general", name: "General GDU Hub", description: "General discussions for GDU", createdBy: "GDU001", createdAt: new Date().toISOString() }
+  ],
+  chatGroupMembers: [
+    { id: "gm1", groupId: "g_general", staffId: "GDU001", role: "admin", joinedAt: new Date().toISOString() }
+  ]
 };
 
 // Map seed keys to database table names
@@ -44,6 +59,8 @@ function mapKeyToTable(key: string): string {
   if (key === "auditLogs") return "audit_logs";
   if (key === "chatMessages") return "chat_messages";
   if (key === "paymentHistory") return "payment_history";
+  if (key === "chatGroups") return "chat_groups";
+  if (key === "chatGroupMembers") return "chat_group_members";
   return key; // staff, departments, allowances, etc.
 }
 
@@ -82,7 +99,7 @@ export function useCollection<K extends keyof Seeds>(key: K) {
     }
     return SEEDS[key];
   });
-  const [loading, setLoading] = useState(DATABASE_MODE === "supabase" && (key === "departments" || key === "announcements" || key === "documents" || key === "notifications" || key === "tickets" || key === "paymentHistory" || key === "auditLogs"));
+  const [loading, setLoading] = useState(DATABASE_MODE === "supabase");
 
   const [error, setError] = useState<string | null>(null);
 
@@ -101,8 +118,8 @@ export function useCollection<K extends keyof Seeds>(key: K) {
   }, [key]);
 
   useEffect(() => {
-    if (DATABASE_MODE === "mock" || (key !== "departments" && key !== "announcements" && key !== "documents" && key !== "notifications" && key !== "tickets" && key !== "paymentHistory" && key !== "auditLogs")) {
-      // Non-target collections or mock mode: use local data only
+    if (DATABASE_MODE === "mock") {
+      // Mock mode: use local data only
       const localData = read(key, SEEDS[key]);
       if (key === "chatMessages" && (!localData || localData.length === 0)) {
         setData(SEEDS.chatMessages);
@@ -122,7 +139,7 @@ export function useCollection<K extends keyof Seeds>(key: K) {
       return;
     }
 
-    // InsForge mode for target collections (departments or announcements)
+    // InsForge mode for target collections
     let active = true;
     const tableName = mapKeyToTable(key);
 
@@ -137,27 +154,38 @@ export function useCollection<K extends keyof Seeds>(key: K) {
         if (error) throw error;
 
         if (active) {
+          const seededMarker = localStorage.getItem(`gdu:seeded:${key}`);
           if (dbData && dbData.length > 0) {
             // Map keys from snake_case back to camelCase
             const mapped = mapObjKeys(dbData, snakeToCamel);
             setData(mapped as any);
+            if (!seededMarker) {
+              localStorage.setItem(`gdu:seeded:${key}`, "true");
+            }
           } else {
-            // Auto-seed: Insert local seed data into DB if it is empty
-            const seedData = SEEDS[key];
-            if (seedData.length > 0) {
-              const mappedSeed = mapObjKeys(seedData, camelToSnake);
-              const { error: seedError } = await insforgeClient.database.from(tableName).insert(mappedSeed);
-              if (!seedError && active) {
-                setData(seedData);
+            if (!seededMarker) {
+              // Auto-seed: Insert local seed data into DB if it is empty and not seeded before
+              const seedData = SEEDS[key];
+              if (seedData && seedData.length > 0) {
+                const mappedSeed = mapObjKeys(seedData, camelToSnake);
+                const { error: seedError } = await insforgeClient.database.from(tableName).insert(mappedSeed);
+                if (!seedError && active) {
+                  setData(seedData);
+                  localStorage.setItem(`gdu:seeded:${key}`, "true");
+                }
+              } else {
+                setData([] as any);
               }
+            } else {
+              setData([] as any);
             }
           }
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error(`InsForge load failed for ${key}, falling back to localStorage:`, err);
         if (active) {
-          setError(err instanceof Error ? err.message : String(err));
           setData(read(key, SEEDS[key]));
+          setError(null); // Prevent fatal component crashes by resolving with fallback data
         }
       } finally {
         if (active) setLoading(false);
@@ -166,8 +194,14 @@ export function useCollection<K extends keyof Seeds>(key: K) {
 
     loadData();
 
+    let intervalId: any;
+    if (DATABASE_MODE === "supabase" && ["chatMessages", "chatGroups", "chatGroupMembers"].includes(key)) {
+      intervalId = setInterval(loadData, 5000);
+    }
+
     return () => {
       active = false;
+      if (intervalId) clearInterval(intervalId);
     };
   }, [key]);
 
@@ -181,26 +215,19 @@ export function useCollection<K extends keyof Seeds>(key: K) {
       return;
     }
 
-    // InsForge write (only for departments or announcements)
-    if (DATABASE_MODE === "supabase" && (key === "departments" || key === "announcements" || key === "documents" || key === "notifications" || key === "tickets" || key === "paymentHistory" || key === "auditLogs")) {
+    // InsForge write
+    if (DATABASE_MODE === "supabase") {
       try {
         const tableName = mapKeyToTable(key);
-        let mappedNext = mapObjKeys(next, camelToSnake);
-        if (key === "tickets" && Array.isArray(mappedNext)) {
-          mappedNext = mappedNext.map((t: any) => {
-            const { read, ...rest } = t;
-            return rest;
-          });
-        }
+        const mappedNext = mapObjKeys(next, camelToSnake);
         const { error } = await insforgeClient.database.from(tableName).upsert(mappedNext);
         if (error) throw error;
-      } catch (err) {
+      } catch (err: any) {
         console.error(`InsForge write failed for ${key}, falling back to localStorage:`, err);
-        setError(err instanceof Error ? err.message : String(err));
         write(key, next);
+        setError(null);
       }
     } else {
-      // Fallback for other keys
       write(key, next);
     }
   }, [key]);

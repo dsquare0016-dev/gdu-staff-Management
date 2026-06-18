@@ -16,7 +16,7 @@ import {
   Megaphone, Smile, Plus, HelpCircle, AlertCircle, Info, MoreHorizontal, X
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
-import type { ChatMessage, Staff } from "@/lib/types";
+import type { ChatMessage, Staff, ChatGroup, ChatGroupMember } from "@/lib/types";
 import { toast } from "sonner";
 import { Loader } from "@/components/Loader";
 import { useBranding } from "@/lib/branding";
@@ -55,8 +55,11 @@ function ChatPage() {
     }
   }, [loading, user, navigate]);
 
-  const [staff] = useCollection("staff");
-  const [chatMessages, setChatMessages] = useCollection("chatMessages");
+  const [staff, _, loadingStaff, errorStaff] = useCollection("staff");
+  const [chatMessages, setChatMessages, loadingChat, errorChat] = useCollection("chatMessages");
+  const [chatGroups, setChatGroups, loadingGroups, errorGroups] = useCollection("chatGroups");
+  const [chatGroupMembers, setChatGroupMembers, loadingMembers, errorMembers] = useCollection("chatGroupMembers");
+
   const [q, setQ] = useState("");
   const [input, setInput] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -85,18 +88,39 @@ function ChatPage() {
   const [createType, setCreateType] = useState<"chat" | "group" | "alert">("chat");
   const [newGroupName, setNewGroupName] = useState("");
   const [newGroupDesc, setNewGroupDesc] = useState("");
+  const [initialGroupMembers, setInitialGroupMembers] = useState<string[]>([]);
   const [newAlertTitle, setNewAlertTitle] = useState("");
   const [newAlertBody, setNewAlertBody] = useState("");
   const [newAlertSeverity, setNewAlertSeverity] = useState<"critical" | "warning" | "info">("info");
   const [newChatStaffId, setNewChatStaffId] = useState("");
 
-  // Mock Groups State
-  const [groups, setGroups] = useState<GroupChat[]>(() => {
-    return [
-      { id: "g_general", name: "General GDU Hub", members: 8, description: "General discussions for GDU" },
-      { id: "g_ict", name: "ICT Department Group", members: 4, description: "Technical coordination and updates" },
-      { id: "g_finance", name: "Finance & Accounts", members: 3, description: "Financial reports and planning" }
-    ];
+  // Group Settings management states
+  const [isGroupSettingsOpen, setIsGroupSettingsOpen] = useState(false);
+  const [activeGroupRename, setActiveGroupRename] = useState("");
+  const [activeGroupDesc, setActiveGroupDesc] = useState("");
+  const [newGroupMemberId, setNewGroupMemberId] = useState("");
+
+  // Voice Note preview state
+  const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
+  const [recordedAudioBlob, setRecordedAudioBlob] = useState<Blob | null>(null);
+
+  // Derive groups dynamically from database
+  const groups = (chatGroups || []).map((g) => {
+    const memberCount = (chatGroupMembers || []).filter((m) => m.groupId === g.id).length;
+    return {
+      id: g.id,
+      name: g.name,
+      description: g.description,
+      members: memberCount,
+      createdBy: g.createdBy,
+      createdAt: g.createdAt,
+    };
+  });
+
+  const visibleGroups = groups.filter((g) => {
+    const isUserMember = chatGroupMembers?.some(m => m.groupId === g.id && m.staffId === user?.staffId);
+    const isAdminOrSuper = user && ["super_admin", "admin"].includes(user.role);
+    return isUserMember || isAdminOrSuper;
   });
 
   // Mock Alerts State
@@ -128,6 +152,27 @@ function ChatPage() {
   const activeGroup = groups.find((g) => g.id === active);
   const activeAlert = alerts.find((a) => a.id === active);
 
+  const groupMembersForActive = (chatGroupMembers || []).filter(
+    (m) => m.groupId === active
+  );
+  const isGroupAdmin = activeGroup
+    ? activeGroup.createdBy === user?.staffId || user?.role === "super_admin"
+    : false;
+  const isCreatorOfActive = activeGroup
+    ? activeGroup.createdBy === user?.staffId
+    : false;
+
+  // Sync edit states when active group changes
+  useEffect(() => {
+    if (activeGroup) {
+      setActiveGroupRename(activeGroup.name);
+      setActiveGroupDesc(activeGroup.description || "");
+    } else {
+      setActiveGroupRename("");
+      setActiveGroupDesc("");
+    }
+  }, [active, chatGroups]);
+
   // Filter messages between current user and active contact or active group
   const activeMessages = user
     ? chatMessages.filter(
@@ -157,6 +202,30 @@ function ChatPage() {
       setChatMessages(updated);
     }
   }, [active, user, chatMessages, tab, setChatMessages]);
+
+  useEffect(() => {
+    if (!active && staff.length > 0) {
+      const firstOther = staff.find((s) => s.staffId !== user?.staffId);
+      if (firstOther) {
+        setActive(firstOther.staffId);
+      }
+    }
+  }, [staff, active, user]);
+
+  const loadingData = loadingStaff || loadingChat;
+  const errorData = errorStaff || errorChat;
+
+  if (loading || loadingData) {
+    return <Loader />;
+  }
+
+  if (errorData) {
+    return (
+      <AppShell title="Communication Center">
+        <div className="p-4 text-red-600 bg-red-100 rounded">Failed to load chat data: {errorData}</div>
+      </AppShell>
+    );
+  }
 
   // Audio tone oscillators generator for calling sound effects
   const playDialTone = () => {
@@ -263,28 +332,24 @@ function ChatPage() {
     }
   };
 
-  const stopAndSendVoiceRecording = () => {
+  const stopVoiceRecording = () => {
     const recorder = mediaRecorderRef.current;
     if (!recorder || recorder.state === "inactive") return;
 
     recorder.onstop = () => {
       const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64Url = reader.result as string;
-        send({
-          url: base64Url,
-          name: `Voice Note (${formatDuration(recordingDuration)}).webm`,
-          type: "audio/webm"
-        });
-        toast.success("Voice note sent successfully!");
-      };
-      reader.readAsDataURL(audioBlob);
+      const audioUrl = URL.createObjectURL(audioBlob);
+      setRecordedAudioUrl(audioUrl);
+      setRecordedAudioBlob(audioBlob);
       recorder.stream.getTracks().forEach((t) => t.stop());
     };
 
     recorder.stop();
-    cleanupRecordingState();
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    setIsRecording(false);
   };
 
   const cancelVoiceRecording = () => {
@@ -296,6 +361,8 @@ function ChatPage() {
       recorder.stop();
     }
     cleanupRecordingState();
+    setRecordedAudioUrl(null);
+    setRecordedAudioBlob(null);
     toast.info("Voice note discarded.");
   };
 
@@ -429,17 +496,41 @@ function ChatPage() {
     } else if (createType === "group") {
       if (!newGroupName.trim()) return;
       const gid = `g_${Date.now()}`;
-      const newGroup: GroupChat = {
+      const newGroup: ChatGroup = {
         id: gid,
         name: newGroupName,
-        members: 5,
-        description: newGroupDesc || "No description provided."
+        description: newGroupDesc || "No description provided.",
+        createdBy: user!.staffId,
+        createdAt: new Date().toISOString(),
       };
-      setGroups([...groups, newGroup]);
+      
+      setChatGroups([...(chatGroups || []), newGroup]);
+
+      const adminMember: ChatGroupMember = {
+        id: `gm_${uid()}`,
+        groupId: gid,
+        staffId: user!.staffId,
+        role: "admin",
+        joinedAt: new Date().toISOString()
+      };
+
+      const otherMembers: ChatGroupMember[] = initialGroupMembers.map(sid => ({
+        id: `gm_${uid()}`,
+        groupId: gid,
+        staffId: sid,
+        role: "member",
+        joinedAt: new Date().toISOString()
+      }));
+
+      setChatGroupMembers([...(chatGroupMembers || []), adminMember, ...otherMembers]);
+
       setActive(gid);
       setTab("groups");
       setIsCreateOpen(false);
       setShowChatList(false);
+      setNewGroupName("");
+      setNewGroupDesc("");
+      setInitialGroupMembers([]);
       toast.success(`Group "${newGroupName}" created!`);
     } else if (createType === "alert") {
       if (!newAlertTitle.trim() || !newAlertBody.trim()) return;
@@ -457,6 +548,69 @@ function ChatPage() {
       setIsCreateOpen(false);
       setShowChatList(false);
       toast.success("System broadcast alert posted");
+    }
+  };
+
+  const handleUpdateGroupMeta = () => {
+    if (!activeGroup || !activeGroupRename.trim()) return;
+    const updated = chatGroups.map((g) =>
+      g.id === activeGroup.id
+        ? { ...g, name: activeGroupRename, description: activeGroupDesc }
+        : g
+    );
+    setChatGroups(updated);
+    toast.success("Group configuration updated!");
+  };
+
+  const handleRemoveGroupMember = (staffId: string) => {
+    if (!activeGroup) return;
+    const updated = chatGroupMembers.filter(
+      (m) => !(m.groupId === activeGroup.id && m.staffId === staffId)
+    );
+    setChatGroupMembers(updated);
+    toast.success("Group member removed successfully");
+  };
+
+  const handleAddGroupMember = () => {
+    if (!activeGroup || !newGroupMemberId) return;
+    const exists = chatGroupMembers.some(
+      (m) => m.groupId === activeGroup.id && m.staffId === newGroupMemberId
+    );
+    if (exists) {
+      toast.error("User is already in this group");
+      return;
+    }
+    const newMember: ChatGroupMember = {
+      id: `gm_${uid()}`,
+      groupId: activeGroup.id,
+      staffId: newGroupMemberId,
+      role: "member",
+      joinedAt: new Date().toISOString()
+    };
+    setChatGroupMembers([...chatGroupMembers, newMember]);
+    setNewGroupMemberId("");
+    toast.success("Member added to group");
+  };
+
+  const handleLeaveGroup = () => {
+    if (!activeGroup) return;
+    const updated = chatGroupMembers.filter(
+      (m) => !(m.groupId === activeGroup.id && m.staffId === user!.staffId)
+    );
+    setChatGroupMembers(updated);
+    setIsGroupSettingsOpen(false);
+    setActive("");
+    toast.success("You have left the group");
+  };
+
+  const handleDeleteGroup = () => {
+    if (!activeGroup) return;
+    if (confirm(`Are you sure you want to delete the group "${activeGroup.name}"? This action is permanent.`)) {
+      setChatGroups(chatGroups.filter((g) => g.id !== activeGroup.id));
+      setChatGroupMembers(chatGroupMembers.filter((m) => m.groupId !== activeGroup.id));
+      setIsGroupSettingsOpen(false);
+      setActive("");
+      toast.success("Group deleted successfully");
     }
   };
 
@@ -599,7 +753,7 @@ function ChatPage() {
             })}
 
             {/* Groups list */}
-            {tab === "groups" && groups.filter(g => g.name.toLowerCase().includes(q.toLowerCase())).map((g) => {
+            {tab === "groups" && visibleGroups.filter(g => g.name.toLowerCase().includes(q.toLowerCase())).map((g) => {
               const isActive = active === g.id;
               return (
                 <button
@@ -752,14 +906,26 @@ function ChatPage() {
                     >
                       <Video className="size-4.5" />
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => toast.info("Settings details view")}
-                      className="hover:bg-slate-50 text-slate-600 size-9 rounded-full"
-                    >
-                      <HelpCircle className="size-4.5" />
-                    </Button>
+                    {tab === "groups" ? (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setIsGroupSettingsOpen(true)}
+                        className="hover:bg-slate-50 text-slate-600 size-9 rounded-full"
+                        title="Group Settings & Members"
+                      >
+                        <MoreHorizontal className="size-4.5" />
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => toast.info("Settings details view")}
+                        className="hover:bg-slate-50 text-slate-600 size-9 rounded-full"
+                      >
+                        <HelpCircle className="size-4.5" />
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>
@@ -1001,7 +1167,6 @@ function ChatPage() {
                         <span>Recording Voice Note ({formatDuration(recordingDuration)})</span>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        {/* Cancel/Discard Button */}
                         <Button
                           type="button"
                           variant="ghost"
@@ -1011,11 +1176,55 @@ function ChatPage() {
                         >
                           <X className="size-4" />
                         </Button>
-                        {/* Stop and Send Button */}
                         <Button
                           type="button"
-                          onClick={stopAndSendVoiceRecording}
+                          onClick={stopVoiceRecording}
                           className="bg-rose-600 hover:bg-rose-700 text-white size-8 rounded-full p-0 flex items-center justify-center shadow"
+                          title="Stop recording"
+                        >
+                          <MicOff className="size-3.5 text-white" />
+                        </Button>
+                      </div>
+                    </div>
+                  ) : recordedAudioUrl ? (
+                    <div className="flex-1 flex items-center justify-between bg-slate-50 border border-slate-100 rounded-full h-10 px-4">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+                        <Mic className="size-4 text-navy shrink-0" />
+                        <span>Preview:</span>
+                        <audio src={recordedAudioUrl} controls className="h-6 w-36 sm:w-44 ml-1 block border-none" />
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => {
+                            setRecordedAudioUrl(null);
+                            setRecordedAudioBlob(null);
+                          }}
+                          className="hover:bg-rose-100 hover:text-rose-700 text-rose-500 size-8 rounded-full p-0 flex items-center justify-center"
+                          title="Discard recording"
+                        >
+                          <X className="size-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          onClick={() => {
+                            if (!recordedAudioBlob) return;
+                            const reader = new FileReader();
+                            reader.onloadend = () => {
+                              const base64Url = reader.result as string;
+                              send({
+                                url: base64Url,
+                                name: `Voice Note (${formatDuration(recordingDuration || 5)}).webm`,
+                                type: "audio/webm"
+                              });
+                              setRecordedAudioUrl(null);
+                              setRecordedAudioBlob(null);
+                              toast.success("Voice note sent!");
+                            };
+                            reader.readAsDataURL(recordedAudioBlob);
+                          }}
+                          className="bg-navy hover:bg-navy/90 text-white size-8 rounded-full p-0 flex items-center justify-center shadow"
                           title="Send voice note"
                         >
                           <Send className="size-3.5 text-white" />
@@ -1104,6 +1313,29 @@ function ChatPage() {
                     placeholder="Brief group topic details..."
                     className="h-10 rounded-xl border-slate-200"
                   />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-bold text-slate-700">Add Initial Members</Label>
+                  <div className="border border-slate-200 rounded-xl p-2.5 max-h-36 overflow-y-auto space-y-1.5 bg-slate-50/50">
+                    {staff.filter(s => s.staffId !== user!.staffId).map(s => {
+                      const isSelected = initialGroupMembers.includes(s.staffId);
+                      return (
+                        <label key={s.id} className="flex items-center gap-2 text-xs font-medium cursor-pointer p-1 hover:bg-slate-100 rounded transition-colors">
+                          <Checkbox
+                            checked={isSelected}
+                            onCheckedChange={(checked) => {
+                              if (checked) {
+                                setInitialGroupMembers([...initialGroupMembers, s.staffId]);
+                              } else {
+                                setInitialGroupMembers(initialGroupMembers.filter(id => id !== s.staffId));
+                              }
+                            }}
+                          />
+                          <span>{s.fullName} ({s.staffId})</span>
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}
@@ -1200,6 +1432,10 @@ function ChatPage() {
               {callDuration > 0 ? formatDuration(callDuration) : "Dialing..."}
             </div>
 
+            <div className="text-[10px] text-amber-500 bg-amber-500/10 p-3 rounded-2xl max-w-sm border border-amber-500/20 leading-relaxed font-semibold">
+              Voice/video call setup requires realtime signaling. Chat is working, call feature pending backend signaling setup.
+            </div>
+
             <div className="flex justify-center gap-4 pt-4">
               <Button
                 type="button"
@@ -1238,6 +1474,145 @@ function ChatPage() {
               </Button>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Group Settings / Members management dialog */}
+      <Dialog open={isGroupSettingsOpen} onOpenChange={setIsGroupSettingsOpen}>
+        <DialogContent className="max-w-md bg-white rounded-3xl p-6 border-slate-100 shadow-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-black text-slate-900 tracking-tight">
+              Group Management: {activeGroup?.name}
+            </DialogTitle>
+          </DialogHeader>
+
+          {activeGroup && (
+            <div className="space-y-4 pt-2 text-slate-700">
+              {/* If user is group admin or super admin, show editable fields */}
+              {isGroupAdmin ? (
+                <div className="space-y-3.5 border-b pb-4">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-bold text-slate-500 uppercase">Group Name</Label>
+                    <Input
+                      value={activeGroupRename}
+                      onChange={(e) => setActiveGroupRename(e.target.value)}
+                      className="h-10 rounded-xl"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-bold text-slate-500 uppercase">Group Description</Label>
+                    <Input
+                      value={activeGroupDesc}
+                      onChange={(e) => setActiveGroupDesc(e.target.value)}
+                      className="h-10 rounded-xl"
+                    />
+                  </div>
+                  <Button
+                    onClick={handleUpdateGroupMeta}
+                    className="w-full bg-navy hover:bg-navy/90 text-white rounded-xl h-10 font-semibold text-xs transition-colors"
+                  >
+                    Save Group Settings
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2 border-b pb-4 text-xs font-semibold">
+                  <div><span className="text-slate-400">Description:</span> {activeGroup.description}</div>
+                  <div><span className="text-slate-400">Created By:</span> {staff.find(s => s.staffId === activeGroup.createdBy)?.fullName || activeGroup.createdBy}</div>
+                </div>
+              )}
+
+              {/* Members List */}
+              <div className="space-y-2.5">
+                <Label className="text-xs font-bold text-slate-500 uppercase">Group Members ({groupMembersForActive.length})</Label>
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                  {groupMembersForActive.map((member) => {
+                    const memberStaff = staff.find((s) => s.staffId === member.staffId);
+                    const isAdmin = member.role === "admin";
+                    return (
+                      <div key={member.id} className="flex items-center justify-between p-2 bg-slate-50 rounded-xl border border-slate-100 text-xs font-semibold">
+                        <div>
+                          <span>{memberStaff?.fullName || member.staffId}</span>
+                          {isAdmin && <Badge className="ml-2 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 border-none font-bold text-[9px] uppercase">Admin</Badge>}
+                        </div>
+                        {/* Remove button only visible to group admin / super admin, and cannot remove oneself */}
+                        {isGroupAdmin && member.staffId !== activeGroup.createdBy && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleRemoveGroupMember(member.staffId)}
+                            className="size-7 rounded-full text-rose-500 hover:bg-rose-50"
+                            title="Remove member"
+                          >
+                            <X className="size-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Add New Members - only visible to group admin / super admin */}
+              {isGroupAdmin && (
+                <div className="space-y-2 pt-2 border-t">
+                  <Label className="text-xs font-bold text-slate-500 uppercase">Add Staff Member</Label>
+                  <div className="flex gap-2">
+                    <Select value={newGroupMemberId} onValueChange={setNewGroupMemberId}>
+                      <SelectTrigger className="flex-1 h-10 rounded-xl">
+                        <SelectValue placeholder="Select staff..." />
+                      </SelectTrigger>
+                      <SelectContent className="bg-white max-h-48">
+                        {staff
+                          .filter((s) => !groupMembersForActive.some((m) => m.staffId === s.staffId))
+                          .map((s) => (
+                            <SelectItem key={s.id} value={s.staffId}>{s.fullName}</SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      onClick={handleAddGroupMember}
+                      className="bg-navy hover:bg-navy/90 text-white rounded-xl h-10 px-4 font-semibold text-xs"
+                    >
+                      Add
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* Actions Footer */}
+              <div className="flex gap-2 pt-4 border-t">
+                {/* Leave Group (for non-creator members) */}
+                {!isCreatorOfActive && (
+                  <Button
+                    variant="outline"
+                    onClick={handleLeaveGroup}
+                    className="flex-1 rounded-xl text-rose-600 border-rose-200 hover:bg-rose-50 h-10 font-semibold text-xs"
+                  >
+                    Leave Group
+                  </Button>
+                )}
+
+                {/* Delete Group (only for group admin / super admin) */}
+                {isGroupAdmin && (
+                  <Button
+                    variant="destructive"
+                    onClick={handleDeleteGroup}
+                    className="flex-1 rounded-xl h-10 font-semibold text-xs bg-rose-600 hover:bg-rose-700"
+                  >
+                    Delete Group
+                  </Button>
+                )}
+                
+                <Button
+                  variant="ghost"
+                  onClick={() => setIsGroupSettingsOpen(false)}
+                  className="rounded-xl border border-slate-200 h-10 px-5 font-semibold text-xs text-slate-500 hover:text-slate-800"
+                >
+                  Close
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </AppShell>

@@ -111,9 +111,19 @@ function SettingsPage() {
   const [securityPolicies, setSecurityPolicies] = useState(() => {
     try {
       const raw = localStorage.getItem("gdu:security_policies");
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          minPasswordLength: 8,
+          passwordExpiryDays: 90,
+          require2FA: false,
+          allowUnverifiedAdminLogin: false,
+          allowUnverifiedStaffLogin: false,
+          ...parsed
+        };
+      }
     } catch {}
-    return { minPasswordLength: 8, passwordExpiryDays: 90, require2FA: false };
+    return { minPasswordLength: 8, passwordExpiryDays: 90, require2FA: false, allowUnverifiedAdminLogin: false, allowUnverifiedStaffLogin: false };
   });
 
   const handleUpdatePolicies = () => {
@@ -606,6 +616,32 @@ function SettingsPage() {
                     onCheckedChange={(checked) => setSecurityPolicies({ ...securityPolicies, require2FA: checked })}
                   />
                 </div>
+
+                {isSuperAdmin && (
+                  <>
+                    <div className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/10 transition-colors">
+                      <div>
+                        <div className="text-sm font-semibold text-foreground">Allow unverified admin login</div>
+                        <div className="text-xs text-muted-foreground mt-0.5">Bypass email verification for trusted administrative roles (super_admin, admin, dg, technical_assistant, ict)</div>
+                      </div>
+                      <Switch
+                        checked={securityPolicies.allowUnverifiedAdminLogin || false}
+                        onCheckedChange={(checked) => setSecurityPolicies({ ...securityPolicies, allowUnverifiedAdminLogin: checked })}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/10 transition-colors">
+                      <div>
+                        <div className="text-sm font-semibold text-foreground">Allow unverified staff login</div>
+                        <div className="text-xs text-muted-foreground mt-0.5">Bypass email verification for standard staff accounts (staff, accounts, adhoc)</div>
+                      </div>
+                      <Switch
+                        checked={securityPolicies.allowUnverifiedStaffLogin || false}
+                        onCheckedChange={(checked) => setSecurityPolicies({ ...securityPolicies, allowUnverifiedStaffLogin: checked })}
+                      />
+                    </div>
+                  </>
+                )}
 
                 <div className="flex justify-end mt-2">
                   <Button onClick={handleUpdatePolicies} className="bg-navy text-navy-foreground hover:bg-navy/90">

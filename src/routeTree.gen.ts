@@ -19,6 +19,7 @@ import { Route as OrganogramRouteImport } from './routes/organogram'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as NominalRollRouteImport } from './routes/nominal-roll'
 import { Route as MaintenanceRouteImport } from './routes/maintenance'
+import { Route as InviteRouteImport } from './routes/invite'
 import { Route as HelpdeskRouteImport } from './routes/helpdesk'
 import { Route as DocumentsRouteImport } from './routes/documents'
 import { Route as DepartmentsRouteImport } from './routes/departments'
@@ -78,6 +79,11 @@ const NominalRollRoute = NominalRollRouteImport.update({
 const MaintenanceRoute = MaintenanceRouteImport.update({
   id: '/maintenance',
   path: '/maintenance',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InviteRoute = InviteRouteImport.update({
+  id: '/invite',
+  path: '/invite',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HelpdeskRoute = HelpdeskRouteImport.update({
@@ -142,6 +148,7 @@ export interface FileRoutesByFullPath {
   '/departments': typeof DepartmentsRoute
   '/documents': typeof DocumentsRoute
   '/helpdesk': typeof HelpdeskRoute
+  '/invite': typeof InviteRoute
   '/maintenance': typeof MaintenanceRoute
   '/nominal-roll': typeof NominalRollRoute
   '/notifications': typeof NotificationsRoute
@@ -164,6 +171,7 @@ export interface FileRoutesByTo {
   '/departments': typeof DepartmentsRoute
   '/documents': typeof DocumentsRoute
   '/helpdesk': typeof HelpdeskRoute
+  '/invite': typeof InviteRoute
   '/maintenance': typeof MaintenanceRoute
   '/nominal-roll': typeof NominalRollRoute
   '/notifications': typeof NotificationsRoute
@@ -187,6 +195,7 @@ export interface FileRoutesById {
   '/departments': typeof DepartmentsRoute
   '/documents': typeof DocumentsRoute
   '/helpdesk': typeof HelpdeskRoute
+  '/invite': typeof InviteRoute
   '/maintenance': typeof MaintenanceRoute
   '/nominal-roll': typeof NominalRollRoute
   '/notifications': typeof NotificationsRoute
@@ -211,6 +220,7 @@ export interface FileRouteTypes {
     | '/departments'
     | '/documents'
     | '/helpdesk'
+    | '/invite'
     | '/maintenance'
     | '/nominal-roll'
     | '/notifications'
@@ -233,6 +243,7 @@ export interface FileRouteTypes {
     | '/departments'
     | '/documents'
     | '/helpdesk'
+    | '/invite'
     | '/maintenance'
     | '/nominal-roll'
     | '/notifications'
@@ -255,6 +266,7 @@ export interface FileRouteTypes {
     | '/departments'
     | '/documents'
     | '/helpdesk'
+    | '/invite'
     | '/maintenance'
     | '/nominal-roll'
     | '/notifications'
@@ -278,6 +290,7 @@ export interface RootRouteChildren {
   DepartmentsRoute: typeof DepartmentsRoute
   DocumentsRoute: typeof DocumentsRoute
   HelpdeskRoute: typeof HelpdeskRoute
+  InviteRoute: typeof InviteRoute
   MaintenanceRoute: typeof MaintenanceRoute
   NominalRollRoute: typeof NominalRollRoute
   NotificationsRoute: typeof NotificationsRoute
@@ -360,6 +373,13 @@ declare module '@tanstack/react-router' {
       path: '/maintenance'
       fullPath: '/maintenance'
       preLoaderRoute: typeof MaintenanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invite': {
+      id: '/invite'
+      path: '/invite'
+      fullPath: '/invite'
+      preLoaderRoute: typeof InviteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/helpdesk': {
@@ -446,6 +466,7 @@ const rootRouteChildren: RootRouteChildren = {
   DepartmentsRoute: DepartmentsRoute,
   DocumentsRoute: DocumentsRoute,
   HelpdeskRoute: HelpdeskRoute,
+  InviteRoute: InviteRoute,
   MaintenanceRoute: MaintenanceRoute,
   NominalRollRoute: NominalRollRoute,
   NotificationsRoute: NotificationsRoute,

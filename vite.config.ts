@@ -51,6 +51,10 @@ const fixNitroVite8Plugin = {
 
 export default defineConfig({
   plugins: [fixNitroVite8Plugin],
+  define: {
+    // Polyfill process.env so any remaining references don't crash in the browser
+    'process.env': '{}',
+  },
   tanstackStart: {
     prerender: {
       enabled: true

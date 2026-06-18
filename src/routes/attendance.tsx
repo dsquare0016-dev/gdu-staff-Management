@@ -14,6 +14,7 @@ import { Calendar, CheckCircle2, Clock, XCircle, FileDown, Lock, Camera, ShieldC
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import jsQR from "jsqr";
 import type { Staff } from "@/lib/types";
+import { Loader } from "@/components/Loader";
 
 export const Route = createFileRoute("/attendance")({ component: AttendancePage });
 
@@ -21,9 +22,9 @@ const ADMIN_EDIT_ROLES = ["super_admin", "admin", "ict"] as const;
 
 function AttendancePage() {
   const { user } = useAuth();
-  const [staff] = useCollection("staff");
-  const [attendance, setAttendance] = useCollection("attendance");
-  const [staffId, setStaffId] = useState(staff[0]?.staffId ?? "");
+  const [staff, _, loadingStaff, errorStaff] = useCollection("staff");
+  const [attendance, setAttendance, loadingAttendance, errorAttendance] = useCollection("attendance");
+  const [staffId, setStaffId] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [status, setStatus] = useState<"Present" | "Late" | "Absent">("Present");
 
@@ -303,6 +304,27 @@ function AttendancePage() {
       };
     });
   }, [attendance]);
+
+  useEffect(() => {
+    if (!staffId && staff.length > 0) {
+      setStaffId(staff[0].staffId);
+    }
+  }, [staff, staffId]);
+
+  const loading = loadingStaff || loadingAttendance;
+  const error = errorStaff || errorAttendance;
+
+  if (!user || loading) {
+    return <Loader />;
+  }
+
+  if (error) {
+    return (
+      <AppShell title="Attendance Management">
+        <div className="p-4 text-red-600 bg-red-100 rounded">Failed to load attendance records: {error}</div>
+      </AppShell>
+    );
+  }
 
   // Data Export Helpers
   const handleExportCSV = () => {

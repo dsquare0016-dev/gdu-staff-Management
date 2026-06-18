@@ -1,4 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { generateOtp } from "@/functions/otpGenerate";
+import { verifyOtp } from "@/functions/otpVerify";
+import insforgeClient from "@/lib/insforgeClient";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, Shield, Star } from "lucide-react";
@@ -12,6 +15,7 @@ import { useAuth } from "@/lib/auth";
 import { useBranding } from "@/lib/branding";
 import { ROLES_LIST, DEMO_USERS, DEMO_PASSWORD } from "@/lib/mock/seed";
 import type { Role } from "@/lib/types";
+import leftBg from "@/assets/login_left_bg.png";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/")({
@@ -53,47 +57,52 @@ function LoginPage() {
     navigate({ to: "/dashboard" });
   };
 
-  const fillDemo = (e: string) => {
-    setEmail(e);
-    setPwd(DEMO_PASSWORD);
-    const u = DEMO_USERS.find((x) => x.email === e);
-    if (u) setRole(u.role);
-  };
-
   // Forgot password flow handlers
-  const handleEmailSubmit = (e: React.FormEvent) => {
+  const [resetStaffId, setResetStaffId] = useState("");
+  const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resetEmail) return;
 
-    // Verify account exists
-    let staffList = [];
+    // Find staff by email or staff ID
     try {
-      const stored = localStorage.getItem("staff");
-      if (stored) staffList = JSON.parse(stored);
-    } catch {}
-
-    const accountExists = DEMO_USERS.some(u => u.email.toLowerCase() === resetEmail.toLowerCase() || u.staffId.toLowerCase() === resetEmail.toLowerCase()) ||
-                          staffList.some((s: any) => s.email.toLowerCase() === resetEmail.toLowerCase() || s.staffId.toLowerCase() === resetEmail.toLowerCase());
-
-    if (!accountExists) {
-      toast.error("Account not found. Please verify your email or staff ID.");
-      return;
+      const { data: staff, error: staffErr } = await insforgeClient.database
+        .from('staff')
+        .select('id')
+        .or(`email.eq.${resetEmail},staff_id.eq.${resetEmail}`)
+        .maybeSingle();
+      if (staffErr) throw staffErr;
+      if (!staff) {
+        toast.error("Account not found. Please verify your email or staff ID.");
+        return;
+      }
+      const staffId = staff.id;
+      setResetStaffId(staffId);
+      // Generate OTP
+      const { success, error } = await generateOtp(staffId);
+      if (!success) {
+        toast.error(error ?? "Failed to send OTP");
+        return;
+      }
+      setResetStep(2);
+      toast.success("Verification code sent successfully! Check your inbox.");
+    } catch (e: any) {
+      toast.error(e.message ?? "Error during OTP generation");
     }
-
-    setResetStep(2);
-    toast.success("Verification code sent successfully! Check your inbox.");
   };
 
-  const handleOtpVerify = (e: React.FormEvent) => {
+  const handleOtpVerify = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (resetOtp === "4321") {
+    if (!resetStaffId) return;
+    const { success, error } = await verifyOtp(resetStaffId, resetOtp);
+    if (success) {
       setResetStep(3);
+      toast.success("OTP verified. You can now set a new password.");
     } else {
-      toast.error("Invalid verification code. Try the demo code: 4321");
+      toast.error(error ?? "Invalid verification code.");
     }
   };
 
-  const handlePasswordReset = (e: React.FormEvent) => {
+  const handlePasswordReset = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPassword.length < 6) {
       toast.error("Password must be at least 6 characters long.");
@@ -103,17 +112,13 @@ function LoginPage() {
       toast.error("Passwords do not match.");
       return;
     }
-
-    // Save to gdu:passwords mapping
-    let storedPasswords: Record<string, string> = {};
-    try {
-      const raw = localStorage.getItem("gdu:passwords");
-      if (raw) storedPasswords = JSON.parse(raw);
-    } catch {}
-
-    storedPasswords[resetEmail.toLowerCase()] = newPassword;
-    localStorage.setItem("gdu:passwords", JSON.stringify(storedPasswords));
-
+    if (!resetStaffId) return;
+    // Verify OTP again with new password to set it
+    const { success, error } = await verifyOtp(resetStaffId, resetOtp, newPassword);
+    if (!success) {
+      toast.error(error ?? "Failed to reset password");
+      return;
+    }
     setResetStep(4);
     toast.success("Password reset completed successfully!");
   };
@@ -121,14 +126,15 @@ function LoginPage() {
   return (
     <div className="min-h-screen grid lg:grid-cols-2">
       {/* Left brand panel */}
-      <div className="relative hidden lg:flex flex-col justify-between p-12 text-navy-foreground overflow-hidden gradient-navy">
+      <div className="relative hidden lg:flex flex-col justify-between p-12 text-navy-foreground overflow-hidden" style={{ backgroundImage: `url(${leftBg})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' }}>
+        <div className="absolute inset-0 bg-navy/65 backdrop-blur-[1px] z-0" />
         <div
-          className="absolute inset-0 opacity-30"
+          className="absolute inset-0 opacity-20 z-0"
           style={{
             backgroundImage: "radial-gradient(circle at 30% 20%, rgba(255,255,255,0.15) 0%, transparent 40%), radial-gradient(circle at 70% 80%, rgba(212,175,55,0.18) 0%, transparent 40%)",
           }}
         />
-        <div className="absolute inset-0 opacity-[0.08]" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.4) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.4) 1px, transparent 1px)", backgroundSize: "40px 40px" }} />
+        <div className="absolute inset-0 opacity-[0.06] z-0" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.4) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.4) 1px, transparent 1px)", backgroundSize: "40px 40px" }} />
 
         <div className="relative z-10 flex items-center gap-3">
           <img src={branding.gduLogoUrl || "/favicon.ico"} alt="GDU" className="size-12 rounded-full object-contain bg-white/5 ring-2 ring-gold/60" />
@@ -138,22 +144,22 @@ function LoginPage() {
           </div>
         </div>
 
-        <div className="relative z-10">
-          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }} className="flex items-end justify-start gap-6 mb-10">
-            <img src={branding.nigeriaCoatUrl} alt="Coat of Arms of Nigeria" className="size-20 rounded-full object-contain bg-white p-1.5 ring-4 ring-gold/70 shadow-xl" />
-            <img src={branding.kogiSealUrl} alt="Kogi State Seal" className="size-28 rounded-full object-contain bg-white p-1.5 ring-4 ring-gold/80 shadow-2xl -translate-y-2" />
-            <img src={branding.gduLogoUrl} alt="GDU Logo" className="size-20 rounded-full object-contain bg-white p-1.5 ring-4 ring-gold/70 shadow-xl" />
+        <div className="relative z-10 bg-navy/45 backdrop-blur-md border border-white/10 p-8 rounded-2xl shadow-2xl max-w-xl">
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }} className="flex items-end justify-start gap-5 mb-8">
+            <img src={branding.nigeriaCoatUrl} alt="Coat of Arms of Nigeria" className="size-16 rounded-full object-contain bg-white p-1 ring-2 ring-gold/70 shadow-lg" />
+            <img src={branding.kogiSealUrl} alt="Kogi State Seal" className="size-24 rounded-full object-contain bg-white p-1 ring-4 ring-gold/80 shadow-xl -translate-y-1" />
+            <img src={branding.gduLogoUrl} alt="GDU Logo" className="size-16 rounded-full object-contain bg-white p-1 ring-2 ring-gold/70 shadow-lg" />
           </motion.div>
-          <h1 className="font-display text-4xl xl:text-5xl font-extrabold leading-tight uppercase">
+          <h1 className="font-display text-3xl xl:text-4xl font-extrabold leading-tight uppercase text-white">
             {branding.heroTitle}
           </h1>
-          <div className="mt-3 text-gold tracking-[0.3em] text-xs font-semibold uppercase">{branding.heroSubtitle}</div>
-          <div className="mt-8 flex items-center gap-4 text-xs">
-            <div className="flex-1 h-px bg-gold/40" />
+          <div className="mt-2 text-gold tracking-[0.25em] text-xs font-semibold uppercase">{branding.heroSubtitle}</div>
+          <div className="mt-6 flex items-center gap-4 text-xs">
+            <div className="flex-1 h-px bg-gold/30" />
             <Star className="size-3 text-gold fill-gold" />
-            <div className="flex-1 h-px bg-gold/40" />
+            <div className="flex-1 h-px bg-gold/30" />
           </div>
-          <p className="mt-4 italic text-white/80 text-sm">{branding.motto}</p>
+          <p className="mt-4 italic text-white/90 text-sm font-medium">{branding.motto}</p>
         </div>
 
         <div className="relative z-10 text-[11px] text-white/60">
@@ -231,27 +237,6 @@ function LoginPage() {
                 <Button type="submit" className="w-full h-12 rounded-full bg-navy text-navy-foreground hover:bg-navy/90 font-semibold">
                   Sign In to Portal
                 </Button>
-
-                <Card className="p-3 bg-muted/40 border-dashed">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="text-[11px] uppercase tracking-wider text-muted-foreground">Demo accounts</div>
-                    <div className="text-[11px] text-gold font-semibold">Password: GDU@123</div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {DEMO_USERS.map((u) => (
-                      <button
-                        key={u.email}
-                        type="button"
-                        onClick={() => fillDemo(u.email)}
-                        className="text-left text-[11px] px-2 py-1.5 rounded-md bg-card hover:bg-accent border transition"
-                      >
-                        <div className="font-medium truncate">{ROLES_LIST.find(r => r.role === u.role)?.label}</div>
-                        <div className="text-muted-foreground truncate">{u.email}</div>
-                      </button>
-                    ))}
-                  </div>
-                </Card>
-
                 <p className="text-center text-[11px] text-muted-foreground pt-2">{branding.footerText || `© ${new Date().getFullYear()} Kogi State Government. All rights reserved.`}</p>
               </form>
             </>
@@ -283,7 +268,7 @@ function LoginPage() {
                 <form onSubmit={handleOtpVerify} className="space-y-4">
                   <div className="text-center text-xs text-muted-foreground bg-amber-50/50 p-2.5 rounded-xl border border-amber-200/40">
                     Enter the verification code sent to <strong className="text-foreground">{resetEmail}</strong>.<br />
-                    <span className="text-gold font-semibold">Demo Code: 4321</span>
+
                   </div>
                   <div>
                     <Label className="text-xs font-medium">Verification Code (OTP)</Label>

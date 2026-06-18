@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Upload } from "lucide-react";
 import { toast } from "sonner";
 import { ROLES_LIST } from "@/lib/mock/seed";
+import { ChangePasswordModal } from "@/components/ChangePasswordModal";
 import { useRef, useState } from "react";
 import { fileToDataUrl } from "@/lib/branding";
 import { QRCode } from "@/components/QRCode";
@@ -29,6 +30,7 @@ function ProfilePage() {
   const [localPhone, setLocalPhone] = useState(me?.phone || "");
   const [localAccountName, setLocalAccountName] = useState(me?.accountName || "");
   const [localBankName, setLocalBankName] = useState(me?.bankName || "");
+const [showChangePassword, setShowChangePassword] = useState(false);
   const [localAccountNumber, setLocalAccountNumber] = useState(me?.accountNumber || "");
 
   if (!user) {
@@ -202,7 +204,8 @@ function ProfilePage() {
           </div>
           
           <div className="mt-6 flex justify-end gap-2">
-            <Button variant="outline" onClick={() => toast.info("Change password from settings page.")}>Change password</Button>
+            <ChangePasswordModal open={showChangePassword} onOpenChange={setShowChangePassword} staffId={user?.id} />
+            <Button variant="outline" onClick={() => setShowChangePassword(true)}>Change password</Button>
             <Button className="bg-navy text-navy-foreground hover:bg-navy/95" onClick={handleSaveProfile}>Save changes</Button>
           </div>
         </Card>

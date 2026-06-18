@@ -27,14 +27,23 @@ CREATE TABLE IF NOT EXISTS staff (
   account_name TEXT,
   bank_name TEXT,
   account_number TEXT,
-  status TEXT NOT NULL,
-  passport TEXT,
-  signature TEXT,
-  retirement_date TEXT,
-  payment_status TEXT,
-  approval_status TEXT,
-  last_payment_date TEXT
+  last_login_at TEXT,
+  last_seen_at TEXT,
+  login_count INT DEFAULT 0,
+  is_online BOOLEAN DEFAULT FALSE,
+  is_verified BOOLEAN DEFAULT FALSE
 );
+
+-- 12. Staff OTPs Table
+CREATE TABLE IF NOT EXISTS staff_otps (
+  id TEXT PRIMARY KEY,
+  staff_id TEXT NOT NULL REFERENCES staff(staff_id) ON DELETE CASCADE,
+  otp_hash TEXT NOT NULL,
+  expires_at TIMESTAMP NOT NULL,
+  used BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT now()
+);
+
 
 -- 2. Departments Table
 CREATE TABLE IF NOT EXISTS departments (

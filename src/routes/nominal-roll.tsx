@@ -8,18 +8,36 @@ import { DEPARTMENTS } from "@/lib/mock/seed";
 import { FileDown } from "lucide-react";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
-
 import { useAuth } from "@/lib/auth";
+import { Loader } from "@/components/Loader";
 
 export const Route = createFileRoute("/nominal-roll")({ component: NominalRollPage });
 
 function NominalRollPage() {
   const { user } = useAuth();
-  const [staff] = useCollection("staff");
+  const [staff, _, loading, error] = useCollection("staff");
   const [dept, setDept] = useState("all");
   const [grade, setGrade] = useState("all");
 
-  const isRestricted = ["staff", "adhoc"].includes(user?.role || "");
+  const grades = useMemo(() => Array.from(new Set(staff.map((s) => s.gradeLevel))).sort(), [staff]);
+  
+  const list = useMemo(() => staff.filter((s) =>
+    (dept === "all" || s.department === dept) && (grade === "all" || s.gradeLevel === grade)
+  ), [staff, dept, grade]);
+
+  if (!user || loading) {
+    return <Loader />;
+  }
+
+  if (error) {
+    return (
+      <AppShell title="Nominal Roll">
+        <div className="p-4 text-red-600 bg-red-100 rounded">Failed to load nominal roll: {error}</div>
+      </AppShell>
+    );
+  }
+
+  const isRestricted = ["staff", "adhoc"].includes(user.role);
 
   if (isRestricted) {
     return (
@@ -30,11 +48,6 @@ function NominalRollPage() {
       </AppShell>
     );
   }
-
-  const grades = Array.from(new Set(staff.map((s) => s.gradeLevel))).sort();
-  const list = useMemo(() => staff.filter((s) =>
-    (dept === "all" || s.department === dept) && (grade === "all" || s.gradeLevel === grade)
-  ), [staff, dept, grade]);
 
   return (
     <AppShell title="Nominal Roll">

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import kogiSeal from "@/assets/kogi-seal.png.asset.json";
-import nigeriaCoat from "@/assets/nigeria-coat.png.asset.json";
-import gduLogo from "@/assets/gdu-logo.png.asset.json";
+import kogiSeal from "@/assets/kogi-seal.png";
+import nigeriaCoat from "@/assets/nigeria-coat.png";
+import gduLogo from "@/assets/gdu-logo.png";
 
 export interface Branding {
   portalName: string;
@@ -34,9 +34,9 @@ export const DEFAULT_BRANDING: Branding = {
   heroTitle: "GOVERNMENT DELIVERY UNIT (GDU)",
   heroSubtitle: "KOGI STATE GOVERNMENT",
   motto: "…Confluence of Opportunities",
-  nigeriaCoatUrl: nigeriaCoat.url,
-  kogiSealUrl: kogiSeal.url,
-  gduLogoUrl: gduLogo.url,
+  nigeriaCoatUrl: nigeriaCoat,
+  kogiSealUrl: kogiSeal,
+  gduLogoUrl: gduLogo,
   smtpHost: "smtp.gdu.gov.ng",
   smtpPort: "587",
   smtpUser: "no-reply@gdu.gov.ng",
@@ -66,7 +66,13 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) setBranding({ ...DEFAULT_BRANDING, ...JSON.parse(raw) });
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.nigeriaCoatUrl?.startsWith("/__l5e/")) delete parsed.nigeriaCoatUrl;
+        if (parsed.kogiSealUrl?.startsWith("/__l5e/")) delete parsed.kogiSealUrl;
+        if (parsed.gduLogoUrl?.startsWith("/__l5e/")) delete parsed.gduLogoUrl;
+        setBranding({ ...DEFAULT_BRANDING, ...parsed });
+      }
     } catch {}
   }, []);
   const update = (patch: Partial<Branding>) => {

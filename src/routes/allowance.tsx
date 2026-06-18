@@ -41,10 +41,10 @@ const DEFAULT_RULES: AllowanceRules = {
 
 function AllowancePage() {
   const { user } = useAuth();
-  const [allowances, setAllowances] = useCollection("allowances");
-  const [attendance] = useCollection("attendance");
-  const [departments] = useCollection("departments");
-  const [staff] = useCollection("staff");
+  const [allowances, setAllowances, loadingAllowances, errorAllowances] = useCollection("allowances");
+  const [attendance, _updateAttendance, loadingAttendance, errorAttendance] = useCollection("attendance");
+  const [departments, _updateDepartments, loadingDepartments, errorDepartments] = useCollection("departments");
+  const [staff, _updateStaff, loadingStaff, errorStaff] = useCollection("staff");
   const { roles } = useRolesAndPermissions();
 
   const [viewingStaff, setViewingStaff] = useState<Staff | null>(null);
@@ -92,8 +92,19 @@ function AllowancePage() {
   // Non-approvers (staff, adhoc) see only their own history
   const visible = user ? (isManager ? allowances : allowances.filter((a) => a.staffId === user.staffId)) : [];
 
-  if (!user) {
+  const loading = loadingAllowances || loadingAttendance || loadingDepartments || loadingStaff;
+  const error = errorAllowances || errorAttendance || errorDepartments || errorStaff;
+
+  if (!user || loading) {
     return <Loader />;
+  }
+
+  if (error) {
+    return (
+      <AppShell title="Monthly Allowance & Payroll">
+        <div className="p-4 text-red-600 bg-red-100 rounded">Failed to load allowance dashboard: {error}</div>
+      </AppShell>
+    );
   }
 
   const request = () => {

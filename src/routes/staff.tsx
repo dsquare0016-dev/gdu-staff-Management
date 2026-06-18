@@ -1,8 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { generateOtp } from "@/functions/otpGenerate";
+import { resendOtp } from "@/functions/resendOtp";
+import { resetPassword } from "@/functions/resetPassword";
+import { resetPasswordToDefault } from "@/functions/resetPasswordToDefault";
+import { sendResetLink } from "@/functions/sendResetLink";
+import { deleteStaffPermanently } from "@/functions/deleteStaffPermanently";
+import { disableAccount } from "@/functions/disableAccount";
+import { sendLoginDetailsEmail } from "@/functions/sendLoginDetailsEmail";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmModal, type ConfirmVariant } from "@/components/ConfirmModal";
 import { useCollection, uid } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
-import { useMemo, useState, useRef } from "react";
+import { useMemo, useState, useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -10,13 +19,24 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Search, Plus, FileDown, Eye, UserMinus, Pencil, QrCode, Trash2, UserCircle, Building2, Landmark } from "lucide-react";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenuSeparator, DropdownMenuLabel, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Search, Plus, FileDown, Eye, Pencil, Trash2, UserCircle,
+  Building2, Landmark, RefreshCw, Key, MoreHorizontal,
+  ShieldOff, ShieldCheck, Mail, Link as LinkIcon, RotateCcw,
+  Lock, UserMinus, Loader2,
+} from "lucide-react";
 import { DEPARTMENTS, ROLES_LIST } from "@/lib/mock/seed";
 import { toast } from "sonner";
 import type { Staff, Role } from "@/lib/types";
 import { QRCode } from "@/components/QRCode";
 import { fileToDataUrl } from "@/lib/branding";
 import { Loader } from "@/components/Loader";
+import insforgeClient from "@/lib/insforgeClient";
+import { DATABASE_MODE } from "@/config/databaseMode";
 
 export const Route = createFileRoute("/staff")({ component: StaffPage });
 
@@ -35,7 +55,7 @@ const maskSensitive = (val?: string) => {
 
 function StaffPage() {
   const { user } = useAuth();
-  const [staff, setStaff] = useCollection("staff");
+  const [staff, setStaff, loading, error] = useCollection("staff");
   const [q, setQ] = useState("");
   const [dept, setDept] = useState("all");
   const [role, setRole] = useState("all");
@@ -44,6 +64,220 @@ function StaffPage() {
   const [viewing, setViewing] = useState<Staff | null>(null);
   const [editing, setEditing] = useState<Staff | null>(null);
   const [adding, setAdding] = useState(false);
+  // Track which staff row + action is loading
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+
+  // ConfirmModal actions state
+  const [modalAction, setModalAction] = useState<{
+    type: 'delete' | 'reset-password' | 'reset-default' | 'otp' | 'resend-otp' | 'reset-link' | 'login-email' | 'disable-account';
+    staff: Staff;
+  } | null>(null);
+  const [modalLoading, setModalLoading] = useState(false);
+  const [customPassword, setCustomPassword] = useState("");
+  const [includePasswordInEmail, setIncludePasswordInEmail] = useState(false);
+
+  // Compute ConfirmModal props dynamically based on the current modalAction
+  const modalProps = useMemo(() => {
+    if (!modalAction) return null;
+    const { type, staff: s } = modalAction;
+    const isDisabled = (s as any).disabled;
+
+    switch (type) {
+      case 'delete':
+        return {
+          title: "Delete Staff Permanently",
+          message: `Are you sure you want to permanently delete staff member ${s.fullName}? This action cannot be undone and will delete all related records.`,
+          variant: "danger" as const,
+          confirmLabel: "Delete Permanently",
+          onConfirm: async () => {
+            const { success, error } = await deleteStaffPermanently(s.id);
+            if (success) {
+              setStaff(staff.filter((x) => x.id !== s.id));
+              toast.success("Staff permanently deleted");
+            } else {
+              toast.error(error || "Failed to delete staff.");
+            }
+          }
+        };
+      case 'reset-password':
+        return {
+          title: "Reset Password",
+          message: `Enter a new password to manually reset the password for ${s.fullName}.`,
+          variant: "warning" as const,
+          confirmLabel: "Reset Password",
+          onConfirm: async () => {
+            if (customPassword.length < 8) {
+              toast.error("Password must be at least 8 characters.");
+              throw new Error("Password too short");
+            }
+            const res = await resetPassword(s.id, customPassword, includePasswordInEmail);
+            if (res.success) {
+              // Save to local storage for local/bypass auth check
+              let stored: Record<string, string> = {};
+              try {
+                stored = JSON.parse(localStorage.getItem("gdu:passwords") || "{}");
+              } catch {}
+              stored[s.email.toLowerCase()] = customPassword;
+              stored[s.staffId.toLowerCase()] = customPassword;
+              localStorage.setItem("gdu:passwords", JSON.stringify(stored));
+
+              if (res.emailSent === false) {
+                toast.warning("Password updated, but notification email could not be delivered. Please check SMTP settings.");
+              } else {
+                toast.success(`Password successfully changed and email sent to ${s.email}`);
+              }
+            } else {
+              toast.error(res.error || "Failed to reset password.");
+            }
+          }
+        };
+      case 'reset-default':
+        return {
+          title: "Reset to Default Password",
+          message: `Are you sure you want to reset ${s.fullName}'s password to the default (GDU@123)? They will be notified by email.`,
+          variant: "warning" as const,
+          confirmLabel: "Reset to Default",
+          onConfirm: async () => {
+            const res = await resetPasswordToDefault(s.id);
+            if (res.success) {
+              // Save to local storage for local/bypass auth check
+              let stored: Record<string, string> = {};
+              try {
+                stored = JSON.parse(localStorage.getItem("gdu:passwords") || "{}");
+              } catch {}
+              stored[s.email.toLowerCase()] = 'GDU@123';
+              stored[s.staffId.toLowerCase()] = 'GDU@123';
+              localStorage.setItem("gdu:passwords", JSON.stringify(stored));
+
+              if (res.emailSent === false) {
+                toast.warning("Password reset to default, but notification email could not be delivered. Please check SMTP settings.");
+              } else {
+                toast.success(`Password reset to default for ${s.fullName}`);
+              }
+            } else {
+              toast.error(res.error || "Failed to reset password.");
+            }
+          }
+        };
+      case 'otp':
+        return {
+          title: "Send Verification OTP",
+          message: `Are you sure you want to generate and send a verification OTP to ${s.fullName} via email?`,
+          variant: "info" as const,
+          confirmLabel: "Send OTP",
+          onConfirm: async () => {
+            const res = await generateOtp(s.id);
+            if (res.success) {
+              if (res.emailSent === false) {
+                toast.warning("OTP generated, but email could not be delivered. Please check SMTP settings.");
+              } else {
+                toast.success(`Verification OTP sent to ${s.email}`);
+              }
+            } else {
+              toast.error(res.error || "Failed to send OTP.");
+            }
+          }
+        };
+      case 'resend-otp':
+        return {
+          title: "Resend Verification OTP",
+          message: `Resend verification OTP to ${s.fullName}?`,
+          variant: "info" as const,
+          confirmLabel: "Resend OTP",
+          onConfirm: async () => {
+            const res = await resendOtp(s.id);
+            if (res.success) {
+              if (res.emailSent === false) {
+                toast.warning("OTP regenerated, but email could not be delivered. Please check SMTP settings.");
+              } else {
+                toast.success(`New OTP sent to ${s.email}`);
+              }
+            } else {
+              toast.error(res.error || "Failed to resend OTP.");
+            }
+          }
+        };
+      case 'reset-link':
+        return {
+          title: "Send Password Reset Link",
+          message: `Send a secure password reset link to ${s.fullName} at ${s.email}?`,
+          variant: "info" as const,
+          confirmLabel: "Send Reset Link",
+          onConfirm: async () => {
+            const res = await sendResetLink(s.email);
+            if (res.success) {
+              if (res.emailSent === false) {
+                toast.warning("Reset link created, but email could not be delivered. Please check SMTP settings.");
+              } else {
+                toast.success(`Reset link sent to ${s.email}`);
+              }
+            } else {
+              toast.error(res.error || "Failed to send reset link.");
+            }
+          }
+        };
+      case 'login-email':
+        return {
+          title: "Send Login Details",
+          message: `Send login instructions and portal details to ${s.fullName} at ${s.email}?`,
+          variant: "info" as const,
+          confirmLabel: "Send Login Details",
+          onConfirm: async () => {
+            const res = await sendLoginDetailsEmail(s.email, s.fullName);
+            if (res.success) {
+              if (res.emailSent === false) {
+                toast.warning("Login details generated, but email could not be delivered. Please check SMTP settings.");
+              } else {
+                toast.success(`Login details sent to ${s.email}`);
+              }
+            } else {
+              toast.error(res.error || "Failed to send login details.");
+            }
+          }
+        };
+      case 'disable-account':
+        return {
+          title: `${isDisabled ? 'Enable' : 'Disable'} Account`,
+          message: `Are you sure you want to ${isDisabled ? 'enable' : 'disable'} the account for ${s.fullName}? ${isDisabled ? 'They will be able to log in again.' : 'They will be blocked from logging in.'}`,
+          variant: (isDisabled ? 'info' : 'warning') as const,
+          confirmLabel: isDisabled ? "Enable Account" : "Disable Account",
+          onConfirm: async () => {
+            const { success, error } = await disableAccount(s.id, !isDisabled);
+            if (success) {
+              setStaff(staff.map(x => x.id === s.id ? { ...(x as any), disabled: !isDisabled } : x));
+              toast.success(`Account ${isDisabled ? 'enabled' : 'disabled'} for ${s.fullName}`);
+            } else {
+              toast.error(error || 'Unable to update account status. Please try again.');
+            }
+          }
+        };
+      default:
+        return null;
+    }
+  }, [modalAction, staff, customPassword, includePasswordInEmail]);
+
+  /** Helper: run an async staff action with loading state + toast feedback */
+  const runAction = useCallback(async (
+    key: string,
+    fn: () => Promise<{ success: boolean; error?: string }>,
+    successMsg: string,
+  ) => {
+    setActionLoading(key);
+    try {
+      const { success, error } = await fn();
+      if (success) {
+        toast.success(successMsg);
+      } else {
+        console.error(`[${key}] failed:`, error);
+        toast.error('Unable to complete action. Please try again.');
+      }
+    } catch (e: any) {
+      console.error(`[${key}] exception:`, e);
+      toast.error('Unable to complete action. Please try again.');
+    } finally {
+      setActionLoading(null);
+    }
+  }, []);
 
   const hasFullAccess = user ? FULL_ACCESS.includes(user.role as any) : false;
   const canEditStaff = user ? CAN_EDIT_STAFF.includes(user.role as any) : false;
@@ -60,14 +294,23 @@ function StaffPage() {
     (transferFilter === "all" || s.transferStatus === transferFilter)
   ), [scoped, q, dept, role, status, transferFilter]);
 
-  if (!user) {
+  if (!user || loading) {
     return <Loader />;
   }
 
-  const addStaff = (data: Partial<Staff>) => {
+  if (error) {
+    return (
+      <AppShell title={hasFullAccess ? "Staff Management" : "My Staff Record"}>
+        <div className="p-4 text-red-600 bg-red-100 rounded">Failed to load staff records: {error}</div>
+      </AppShell>
+    );
+  }
+
+  const addStaff = async (data: Partial<Staff>) => {
+    const newSId = data.staffId || `GDU${String(staff.length + 1).padStart(3, "0")}`;
     const newS: Staff = {
       id: uid(),
-      staffId: `GDU${String(staff.length + 1).padStart(3, "0")}`,
+      staffId: newSId,
       fullName: data.fullName || "New Staff",
       email: data.email || "new@gdu.gov.ng",
       phone: data.phone || "",
@@ -95,9 +338,60 @@ function StaffPage() {
       bvn: data.bvn || "",
       transferStatus: data.transferStatus || "Active / In Office",
     };
-    setStaff([newS, ...staff]);
-    toast.success("Staff added");
-    setAdding(false);
+
+    if (DATABASE_MODE === "supabase") {
+      try {
+        const tempPassword = "gdu@123";
+        toast.loading("Creating staff auth account...", { id: "register-staff" });
+        
+        // 1. Create auth user in InsForge Auth
+        const { data: authData, error: authError } = await insforgeClient.auth.signUp({
+          email: newS.email,
+          password: tempPassword,
+          name: newS.fullName,
+        });
+
+        if (authError) {
+          toast.error(`Auth creation failed: ${authError.message}`, { id: "register-staff" });
+          return;
+        }
+
+        if (authData?.user) {
+          newS.id = authData.user.id;
+        }
+
+        // 2. Add to collection
+        setStaff([newS, ...staff]);
+
+        // 3. Generate OTP and send invitation email (placeholder)
+        const { success, error } = await generateOtp(newS.id);
+        if (!success) {
+          console.error('Failed to generate OTP:', error);
+        } else {
+          // Build invitation email (template)
+          const verificationLink = `${window.location.origin}/invite?staffId=${newS.id}`;
+          const emailBody = `Dear ${newS.fullName},\n\nYour portal account has been created. Please click the verification link below, enter the OTP sent to your email, and set a new password.\n\nVerification Link: ${verificationLink}\nTemporary Password: ${tempPassword}\n\nDefault password: GDU@123\n\nFor security, please change your password after first login.\n\nBest regards,\nGDU Team`;
+          console.log('=== STAFF REGISTRATION EMAIL INVITATION ===');
+          console.log(`To: ${newS.email}`);
+          console.log('Subject: Welcome to Kogi State GDU Portal');
+          console.log('Body:', emailBody);
+          console.log('==========================================');
+        }
+
+        toast.success(`Staff registered! Temporary Password: ${tempPassword} (Invitation logged to console)`, { 
+          id: "register-staff",
+          duration: 10000 
+        });
+        setAdding(false);
+      } catch (err: any) {
+        console.error("Staff registration failed:", err);
+        toast.error(`Failed to register staff: ${err.message || String(err)}`, { id: "register-staff" });
+      }
+    } else {
+      setStaff([newS, ...staff]);
+      toast.success("Staff added successfully");
+      setAdding(false);
+    }
   };
 
   const toggleStatus = (s: Staff) => {
@@ -112,10 +406,8 @@ function StaffPage() {
     setEditing(null);
   };
 
-  const deleteStaff = (s: Staff) => {
-    if (!confirm(`Delete ${s.fullName}? This cannot be undone.`)) return;
-    setStaff(staff.filter((x) => x.id !== s.id));
-    toast.success("Staff deleted");
+  const deleteStaff = async (s: Staff) => {
+    setModalAction({ type: 'delete', staff: s });
   };
 
   const exportCSV = () => {
@@ -219,10 +511,146 @@ function StaffPage() {
                   <td className="p-3"><Badge variant="outline">{ROLES_LIST.find(r => r.role === s.role)?.label ?? s.role}</Badge></td>
                   <td className="p-3"><Badge className={s.status === "Active" ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20" : "bg-rose-500/15 text-rose-700"}>{s.status}</Badge></td>
                   <td className="p-3 text-right">
-                    <Button variant="ghost" size="icon" onClick={() => setViewing(s)} title="View"><Eye className="size-4" /></Button>
-                    {canEditStaff && <Button variant="ghost" size="icon" onClick={() => setEditing(s)} title="Edit"><Pencil className="size-4" /></Button>}
-                    {canEditStaff && <Button variant="ghost" size="icon" onClick={() => toggleStatus(s)} title="Toggle status"><UserMinus className="size-4" /></Button>}
-                    {canEditStaff && user!.role === "super_admin" && <Button variant="ghost" size="icon" onClick={() => deleteStaff(s)} title="Delete"><Trash2 className="size-4 text-rose-600" /></Button>}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="h-8 w-8" title="More actions">
+                          <MoreHorizontal className="size-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-56">
+
+                        {/* ── View ── */}
+                        <DropdownMenuLabel className="text-xs text-muted-foreground font-normal pb-1">Staff Actions</DropdownMenuLabel>
+                        <DropdownMenuItem onClick={() => setViewing(s)} className="cursor-pointer gap-2">
+                          <Eye className="size-4" /> View Profile
+                        </DropdownMenuItem>
+
+                        {canEditStaff && (
+                          <DropdownMenuItem onClick={() => setEditing(s)} className="cursor-pointer gap-2">
+                            <Pencil className="size-4" /> Edit Staff
+                          </DropdownMenuItem>
+                        )}
+
+                        {canEditStaff && (
+                          <DropdownMenuItem
+                            onClick={() => toggleStatus(s)}
+                            className="cursor-pointer gap-2"
+                          >
+                            <UserMinus className="size-4" />
+                            {s.status === "Active" ? "Deactivate Account" : "Activate Account"}
+                          </DropdownMenuItem>
+                        )}
+
+                        {/* ── Security actions ── */}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel className="text-xs text-muted-foreground font-normal pb-1">Security</DropdownMenuLabel>
+
+                        {canEditStaff && (
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setCustomPassword("");
+                              setIncludePasswordInEmail(false);
+                              setModalAction({ type: 'reset-password', staff: s });
+                            }}
+                            className="cursor-pointer gap-2"
+                          >
+                            <Lock className="size-4" />
+                            Reset Password
+                          </DropdownMenuItem>
+                        )}
+
+                        {user?.role === "super_admin" && (
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setModalAction({ type: 'reset-default', staff: s });
+                            }}
+                            className="cursor-pointer gap-2"
+                          >
+                            <RotateCcw className="size-4" />
+                            Reset to Default Password
+                          </DropdownMenuItem>
+                        )}
+
+                        {(user?.role === "super_admin" || canEditStaff) && (
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setModalAction({ type: 'otp', staff: s });
+                            }}
+                            className="cursor-pointer gap-2"
+                          >
+                            <Key className="size-4" />
+                            Send Verification OTP
+                          </DropdownMenuItem>
+                        )}
+
+                        {canEditStaff && (
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setModalAction({ type: 'resend-otp', staff: s });
+                            }}
+                            className="cursor-pointer gap-2"
+                          >
+                            <RefreshCw className="size-4" />
+                            Resend OTP
+                          </DropdownMenuItem>
+                        )}
+
+                        {/* ── Email actions ── */}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel className="text-xs text-muted-foreground font-normal pb-1">Email</DropdownMenuLabel>
+
+                        {user?.role === "super_admin" && (
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setModalAction({ type: 'reset-link', staff: s });
+                            }}
+                            className="cursor-pointer gap-2"
+                          >
+                            <LinkIcon className="size-4" />
+                            Send Password Reset Link
+                          </DropdownMenuItem>
+                        )}
+
+                        {user?.role === "super_admin" && (
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setModalAction({ type: 'login-email', staff: s });
+                            }}
+                            className="cursor-pointer gap-2"
+                          >
+                            <Mail className="size-4" />
+                            Send Login Details Email
+                          </DropdownMenuItem>
+                        )}
+
+                        {/* ── Danger zone ── */}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel className="text-xs text-muted-foreground font-normal pb-1">Danger Zone</DropdownMenuLabel>
+
+                        {user?.role === "super_admin" && (
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setModalAction({ type: 'disable-account', staff: s });
+                            }}
+                            className="cursor-pointer gap-2 text-amber-600 focus:text-amber-700 focus:bg-amber-50 dark:focus:bg-amber-950/30"
+                          >
+                            {(s as any).disabled ? <ShieldCheck className="size-4" /> : <ShieldOff className="size-4" />}
+                            {(s as any).disabled ? 'Enable Account' : 'Disable Account'}
+                          </DropdownMenuItem>
+                        )}
+
+                        {canEditStaff && (
+                          <DropdownMenuItem
+                            onClick={() => deleteStaff(s)}
+                            className="cursor-pointer gap-2 text-rose-600 focus:text-rose-700 focus:bg-rose-50 dark:focus:bg-rose-950/30"
+                          >
+                            <Trash2 className="size-4" />
+                            Delete Staff Permanently
+                          </DropdownMenuItem>
+                        )}
+
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </td>
                 </tr>
               ))}
@@ -287,6 +715,62 @@ function StaffPage() {
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
         {editing && <StaffFormDialog title="Edit staff" initial={editing} onSubmit={saveEdit} submitLabel="Save changes" canReassignRoles={canReassignRoles} />}
       </Dialog>
+
+      {/* Glassmorphism Confirmation Modal */}
+      {modalAction && modalProps && (
+        <ConfirmModal
+          open={!!modalAction}
+          title={modalProps.title}
+          message={modalProps.message}
+          variant={modalProps.variant}
+          confirmLabel={modalProps.confirmLabel}
+          loading={modalLoading}
+          onConfirm={async () => {
+            setModalLoading(true);
+            try {
+              await modalProps.onConfirm();
+              setModalAction(null);
+            } catch (err) {
+              // Stay open on validation/input errors
+            } finally {
+              setModalLoading(false);
+            }
+          }}
+          onCancel={() => {
+            if (!modalLoading) {
+              setModalAction(null);
+            }
+          }}
+        >
+          {modalAction.type === 'reset-password' && (
+            <div className="space-y-4 text-left mt-2">
+              <div className="space-y-1">
+                <Label htmlFor="custom-password-input" className="text-white text-xs">New Password</Label>
+                <Input
+                  id="custom-password-input"
+                  type="password"
+                  value={customPassword}
+                  onChange={(e) => setCustomPassword(e.target.value)}
+                  placeholder="Enter new password (at least 8 chars)"
+                  className="bg-slate-900 border-white/20 text-white placeholder-slate-500"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="include-email-pwd"
+                  checked={includePasswordInEmail}
+                  onChange={(e) => setIncludePasswordInEmail(e.target.checked)}
+                  className="rounded border-white/20 text-blue-600 bg-slate-900 size-4 cursor-pointer"
+                />
+                <Label htmlFor="include-email-pwd" className="text-slate-300 text-xs cursor-pointer select-none">
+                  Include new password in notification email
+                </Label>
+              </div>
+            </div>
+          )}
+        </ConfirmModal>
+      )}
     </AppShell>
   );
 }

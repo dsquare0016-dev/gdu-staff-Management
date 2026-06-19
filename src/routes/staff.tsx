@@ -363,25 +363,25 @@ function StaffPage() {
         // 2. Add to collection
         setStaff([newS, ...staff]);
 
-        // 3. Generate OTP and send invitation email (placeholder)
-        const { success, error } = await generateOtp(newS.id);
-        if (!success) {
-          console.error('Failed to generate OTP:', error);
-        } else {
-          // Build invitation email (template)
-          const verificationLink = `${window.location.origin}/invite?staffId=${newS.id}`;
-          const emailBody = `Dear ${newS.fullName},\n\nYour portal account has been created. Please click the verification link below, enter the OTP sent to your email, and set a new password.\n\nVerification Link: ${verificationLink}\nTemporary Password: ${tempPassword}\n\nDefault password: GDU@123\n\nFor security, please change your password after first login.\n\nBest regards,\nGDU Team`;
-          console.log('=== STAFF REGISTRATION EMAIL INVITATION ===');
-          console.log(`To: ${newS.email}`);
-          console.log('Subject: Welcome to Kogi State GDU Portal');
-          console.log('Body:', emailBody);
-          console.log('==========================================');
+        // 3. Generate OTP
+        const { success: otpSuccess, error: otpError } = await generateOtp(newS.id);
+        if (!otpSuccess) {
+          console.error('Failed to generate OTP:', otpError);
         }
 
-        toast.success(`Staff registered! Temporary Password: ${tempPassword} (Invitation logged to console)`, { 
-          id: "register-staff",
-          duration: 10000 
-        });
+        // 4. Send login details email
+        const emailRes = await sendLoginDetailsEmail(newS.email, newS.fullName);
+        if (emailRes.success) {
+          if (emailRes.emailSent === false) {
+            toast.warning('Login details generated, but email could not be delivered. Please check SMTP settings.');
+          } else {
+            toast.success(`Login details sent to ${newS.email}`);
+          }
+        } else {
+          toast.error(emailRes.error || 'Failed to send login details email.');
+        }
+
+        toast.success(`Staff registered! Temporary Password: ${tempPassword}`, { id: "register-staff", duration: 10000 });
         setAdding(false);
       } catch (err: any) {
         console.error("Staff registration failed:", err);

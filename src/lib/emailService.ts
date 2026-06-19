@@ -12,9 +12,12 @@ const FROM_NAME = 'GDU Portal';
 
 function getApiConfig(): { apiUrl: string; apiKey: string | undefined } {
   const apiUrl =
+    (typeof process !== 'undefined' && process.env?.VITE_EMAIL_API_URL) ||
     (import.meta.env?.VITE_EMAIL_API_URL as string) ||
     'https://api.resend.com/emails';
-  const apiKey = import.meta.env?.VITE_EMAIL_API_KEY as string | undefined;
+  const apiKey =
+    (typeof process !== 'undefined' && process.env?.VITE_EMAIL_API_KEY) ||
+    (import.meta.env?.VITE_EMAIL_API_KEY as string | undefined);
   return { apiUrl, apiKey };
 }
 

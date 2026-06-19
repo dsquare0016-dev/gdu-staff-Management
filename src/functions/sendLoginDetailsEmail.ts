@@ -21,7 +21,7 @@ export async function sendLoginDetailsEmail(
   if (DATABASE_MODE === 'mock') return { success: true, emailSent: false };
 
   try {
-    // Look up the staff record to get staffId, role, and department
+    // Look up the staff record to get staffId and other details
     const { data: staff, error: staffErr } = await client.database
       .from('staff')
       .select('id, staff_id')
@@ -50,6 +50,4 @@ export async function sendLoginDetailsEmail(
   } catch (e: any) {
     console.error('sendLoginDetailsEmail error', e);
     return { success: false, emailSent: false, error: 'Unable to send login details email. Please try again.' };
-  }
-}
-
+  }}

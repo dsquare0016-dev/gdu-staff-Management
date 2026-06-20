@@ -341,7 +341,7 @@ function StaffPage() {
 
     if (DATABASE_MODE === "supabase") {
       try {
-        const tempPassword = "gdu@123";
+        const tempPassword = "GDU@123";
         toast.loading("Creating staff auth account...", { id: "register-staff" });
         
         // 1. Create auth user in InsForge Auth

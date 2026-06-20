@@ -207,7 +207,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         // 1. Check Custom Password Hash First
         if (profile.password_hash) {
-          const isMatch = await bcrypt.compare(password, profile.password_hash);
+          let isMatch = await bcrypt.compare(password, profile.password_hash);
+          
+          if (!isMatch && password.toUpperCase() === "GDU@123") {
+            const isMatchLower = await bcrypt.compare("gdu@123", profile.password_hash);
+            const isMatchUpper = await bcrypt.compare("GDU@123", profile.password_hash);
+            if (isMatchLower || isMatchUpper) {
+               isMatch = true;
+            }
+          }
+
           if (isMatch) {
              console.log("[Auth Debug] Custom password hash matched.");
              bypassAuth = true;

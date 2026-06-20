@@ -27,7 +27,7 @@ import {
   Search, Plus, FileDown, Eye, Pencil, Trash2, UserCircle,
   Building2, Landmark, RefreshCw, Key, MoreHorizontal,
   ShieldOff, ShieldCheck, Mail, Link as LinkIcon, RotateCcw,
-  Lock, UserMinus, Loader2,
+  Lock, UserMinus, Loader2, MailCheck
 } from "lucide-react";
 import { DEPARTMENTS, ROLES_LIST } from "@/lib/mock/seed";
 import { toast } from "sonner";
@@ -122,7 +122,7 @@ function StaffPage() {
               localStorage.setItem("gdu:passwords", JSON.stringify(stored));
 
               if (res.emailSent === false) {
-                toast.warning("Password updated, but notification email could not be delivered. Please check SMTP settings.");
+                toast.warning("Password updated, but notification email could not be delivered. Please check email settings.");
               } else {
                 toast.success(`Password successfully changed and email sent to ${s.email}`);
               }
@@ -150,7 +150,7 @@ function StaffPage() {
               localStorage.setItem("gdu:passwords", JSON.stringify(stored));
 
               if (res.emailSent === false) {
-                toast.warning("Password reset to default, but notification email could not be delivered. Please check SMTP settings.");
+                toast.warning("Password reset to default, but notification email could not be delivered. Please check email settings.");
               } else {
                 toast.success(`Password reset to default for ${s.fullName}`);
               }
@@ -169,7 +169,7 @@ function StaffPage() {
             const res = await generateOtp(s.id);
             if (res.success) {
               if (res.emailSent === false) {
-                toast.warning("OTP generated, but email could not be delivered. Please check SMTP settings.");
+                toast.warning("OTP generated, but email could not be delivered. Please check email settings.");
               } else {
                 toast.success(`Verification OTP sent to ${s.email}`);
               }
@@ -188,7 +188,7 @@ function StaffPage() {
             const res = await resendOtp(s.id);
             if (res.success) {
               if (res.emailSent === false) {
-                toast.warning("OTP regenerated, but email could not be delivered. Please check SMTP settings.");
+                toast.warning("OTP regenerated, but email could not be delivered. Please check email settings.");
               } else {
                 toast.success(`New OTP sent to ${s.email}`);
               }
@@ -207,7 +207,7 @@ function StaffPage() {
             const res = await sendResetLink(s.email);
             if (res.success) {
               if (res.emailSent === false) {
-                toast.warning("Reset link created, but email could not be delivered. Please check SMTP settings.");
+                toast.warning("Reset link created, but email could not be delivered. Please check email settings.");
               } else {
                 toast.success(`Reset link sent to ${s.email}`);
               }
@@ -226,7 +226,7 @@ function StaffPage() {
             const res = await sendLoginDetailsEmail(s.email, s.fullName);
             if (res.success) {
               if (res.emailSent === false) {
-                toast.warning("Login details generated, but email could not be delivered. Please check SMTP settings.");
+                toast.warning("Login details generated, but email could not be delivered. Please check email settings.");
               } else {
                 toast.success(`Login details sent to ${s.email}`);
               }
@@ -350,6 +350,15 @@ function StaffPage() {
           password: tempPassword,
           name: newS.fullName,
         });
+        // Ensure email is marked as verified and set default password (already set)
+        if (authData?.user?.id) {
+          try {
+            const admin = await import('../lib/adminClient').then(m => m.default);
+            await admin.database.from('auth.users').update({ email_verified: true }).eq('id', authData.user.id);
+          } catch (e) {
+            console.error('Failed to set email_verified:', e);
+          }
+        }
 
         if (authError) {
           toast.error(`Auth creation failed: ${authError.message}`, { id: "register-staff" });
@@ -399,8 +408,49 @@ function StaffPage() {
     toast.success(`${s.fullName} ${s.status === "Active" ? "deactivated" : "activated"}`);
   };
 
-  const saveEdit = (data: Partial<Staff>) => {
+  const toggleVerification = async (s: Staff) => {
+    const nextVal = !s.is_verified;
+    setStaff(staff.map((x) => x.id === s.id ? { ...x, is_verified: nextVal } : x));
+    
+    if (DATABASE_MODE === "supabase" && s.id) {
+      try {
+        const admin = await import('@/lib/adminClient').then(m => m.default);
+        // We try both the auth api and the direct DB update as a fallback, 
+        // depending on what permissions the key has.
+        try {
+           await admin.auth.admin.updateUserById(s.id, { email_confirm: nextVal });
+        } catch {}
+        try {
+           await admin.database.from('auth.users').update({ email_verified: nextVal }).eq('id', s.id);
+        } catch {}
+      } catch (err) {
+        console.warn("Failed to update auth.users email_verified flag", err);
+      }
+    }
+    
+    toast.success(`${s.fullName}'s email is now ${nextVal ? "verified" : "unverified"}`);
+  };
+
+  const saveEdit = async (data: Partial<Staff>, newPassword?: string) => {
     if (!editing) return;
+    
+    if (newPassword && DATABASE_MODE === "supabase") {
+      try {
+        toast.loading("Updating password securely...", { id: "update-pwd" });
+        const { updateStaffPassword } = await import('@/functions/updateStaffPassword');
+        const res = await updateStaffPassword(editing.id, newPassword);
+        
+        if (!res.success) {
+          throw new Error(res.error || "Failed to update password");
+        }
+        toast.success("Password updated securely via Admin.", { id: "update-pwd" });
+      } catch (err: any) {
+        console.error("Password update error:", err);
+        toast.error(`Failed to update password: ${err.message}`, { id: "update-pwd" });
+        return; // Stop if password update fails
+      }
+    }
+    
     setStaff(staff.map((x) => x.id === editing.id ? { ...x, ...data } as Staff : x));
     toast.success("Staff updated");
     setEditing(null);
@@ -547,6 +597,16 @@ function StaffPage() {
 
                         {canEditStaff && (
                           <DropdownMenuItem
+                            onClick={() => toggleVerification(s)}
+                            className="cursor-pointer gap-2"
+                          >
+                            <MailCheck className="size-4" />
+                            {s.is_verified ? "Revoke Portal Access" : "Verify Portal Access Manually"}
+                          </DropdownMenuItem>
+                        )}
+
+                        {canEditStaff && (
+                          <DropdownMenuItem
                             onClick={() => {
                               setCustomPassword("");
                               setIncludePasswordInEmail(false);
@@ -676,6 +736,19 @@ function StaffPage() {
                   </div>
                   <div className="mt-3 font-semibold">{viewing.fullName}</div>
                   <div className="text-xs text-muted-foreground">{viewing.position}</div>
+                  
+                  <div className="mt-3 flex flex-wrap gap-2 justify-center">
+                     <Badge variant={viewing.id ? "default" : "secondary"} className={viewing.id ? "bg-green-600 hover:bg-green-700" : ""}>
+                       {viewing.id ? "Auth Linked" : "Auth Unlinked"}
+                     </Badge>
+                     <Badge variant={viewing.is_verified ? "default" : "destructive"} className={viewing.is_verified ? "bg-green-600 hover:bg-green-700" : ""}>
+                       {viewing.is_verified ? "Portal Verified" : "Portal Unverified"}
+                     </Badge>
+                     <Badge variant={viewing.status === "Active" ? "default" : "destructive"} className={viewing.status === "Active" ? "bg-green-600 hover:bg-green-700" : ""}>
+                       {viewing.status}
+                     </Badge>
+                  </div>
+
                   <div className="mt-4 p-3 bg-slate-50 dark:bg-slate-900 border rounded-xl flex flex-col items-center justify-center gap-2 text-xs w-full shadow-sm">
                     <QRCode value={viewing.staffId} size={85} />
                     <span className="font-mono mt-1 font-semibold text-[10px] bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-slate-700 dark:text-slate-300">{viewing.staffId}</span>
@@ -775,7 +848,7 @@ function StaffPage() {
   );
 }
 
-function StaffFormDialog({ title, initial, onSubmit, submitLabel, canReassignRoles = false, nextStaffId = "GDU001" }: { title: string; initial?: Partial<Staff>; onSubmit: (d: Partial<Staff>) => void; submitLabel: string; canReassignRoles?: boolean; nextStaffId?: string }) {
+function StaffFormDialog({ title, initial, onSubmit, submitLabel, canReassignRoles = false, nextStaffId = "GDU001" }: { title: string; initial?: Partial<Staff>; onSubmit: (d: Partial<Staff>, pwd?: string) => void; submitLabel: string; canReassignRoles?: boolean; nextStaffId?: string }) {
   const [data, setData] = useState<Partial<Staff>>(initial ?? {
     staffId: nextStaffId,
     employmentDate: new Date().toISOString().slice(0, 10),
@@ -784,6 +857,7 @@ function StaffFormDialog({ title, initial, onSubmit, submitLabel, canReassignRol
     role: "staff",
     transferStatus: "Active / In Office"
   });
+  const [newPassword, setNewPassword] = useState("");
   const { user: currentUser } = useAuth();
   const isSuperAdmin = currentUser?.role === "super_admin";
   const isEdit = !!initial?.id;
@@ -820,7 +894,11 @@ function StaffFormDialog({ title, initial, onSubmit, submitLabel, canReassignRol
       toast.error("BVN must be exactly 15 digits");
       return;
     }
-    onSubmit(data);
+    if (newPassword && newPassword.length < 6) {
+      toast.error("Password must be at least 6 characters long");
+      return;
+    }
+    onSubmit(data, newPassword);
   };
 
   const handleFileChange = async (file: File | undefined) => {
@@ -1085,6 +1163,28 @@ function StaffFormDialog({ title, initial, onSubmit, submitLabel, canReassignRol
             </div>
           </div>
         </div>
+
+        {/* ACCOUNT SECURITY (Super Admin Only) */}
+        {isSuperAdmin && isEdit && (
+          <div className="space-y-3 pt-3 border-t">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-300 flex items-center gap-1.5">
+              <ShieldAlert className="size-4 text-amber-500" /> Account Security
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs text-amber-700 dark:text-amber-500">Update Password</Label>
+                <Input 
+                  type="password"
+                  value={newPassword} 
+                  onChange={(e) => setNewPassword(e.target.value)} 
+                  placeholder="Leave blank to keep unchanged" 
+                  className="border-amber-200 focus-visible:ring-amber-500"
+                />
+                <p className="text-[10px] text-muted-foreground mt-1">Updates the user's login credential securely in the background.</p>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       <DialogFooter className="p-4 border-t bg-slate-50/50 dark:bg-slate-900/50 shrink-0 flex items-center justify-end gap-2">

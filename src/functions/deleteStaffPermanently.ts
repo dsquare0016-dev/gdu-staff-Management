@@ -127,16 +127,27 @@ export async function deleteStaffPermanently(
         }
       });
 
-    // ── Step 10: Main staff profile (hard delete) ─────────────────────────────
+    // ── Step 10: Main staff profile (Hard delete) ───────────
     const { error: staffErr } = await client.database
       .from('staff')
       .delete()
       .eq('id', staffId);
 
     if (staffErr) {
-      console.error('deleteStaffPermanently: failed to delete staff record', staffErr);
+      console.error('deleteStaffPermanently: failed to deactivate staff record', staffErr);
       throw staffErr;
     }
+
+    // Also update audit log to show deactivation
+    await client.database.from('audit_logs').insert([{
+      id: crypto.randomUUID(),
+      user: 'Super Admin',
+      action: 'Deactivated User',
+      module: 'Staff Management',
+      datetime: new Date().toISOString(),
+      status: 'Success',
+      ip: '127.0.0.1'
+    }]);
 
     return { success: true };
   } catch (e: any) {

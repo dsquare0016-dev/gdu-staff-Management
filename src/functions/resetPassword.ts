@@ -1,4 +1,5 @@
 import { createClient } from '@insforge/sdk';
+import bcrypt from 'bcryptjs';
 import { sendPasswordResetLinkEmail, sendPasswordChangedNotificationEmail } from '../lib/emailService';
 import { DATABASE_MODE } from '@/config/databaseMode';
 
@@ -31,14 +32,36 @@ export async function resetPassword(
     if (staffErr) throw staffErr;
     if (!staff) return { success: false, emailSent: false, error: 'Staff not found.' };
 
-    // 2. Record reset timestamp
-    await client.database
-      .from('staff')
-      .update({ password_reset_at: new Date().toISOString() })
-      .eq('id', staffId)
-      .then(({ error }) => {
-        if (error) console.warn('[resetPassword] DB timestamp warn:', error);
-      });
+    // 2. Record reset timestamp and update Auth credential
+    let authUpdated = false;
+    if (newPassword) {
+      try {
+        const hash = await bcrypt.hash(newPassword, 10);
+        const { error: updateError } = await client.database
+          .from('staff')
+          .update({ 
+             password_hash: hash,
+             password_reset_at: new Date().toISOString()
+          })
+          .eq('id', staffId);
+          
+        if (!updateError) {
+          authUpdated = true;
+        } else {
+          console.error('[resetPassword] DB password hash update error:', updateError);
+        }
+      } catch (hashError) {
+        console.error('Failed to hash password:', hashError);
+      }
+    } else {
+      await client.database
+        .from('staff')
+        .update({ password_reset_at: new Date().toISOString() })
+        .eq('id', staffId)
+        .then(({ error }) => {
+          if (error) console.warn('[resetPassword] DB timestamp warn:', error);
+        });
+    }
 
     // 3. Send email
     let sent = false;

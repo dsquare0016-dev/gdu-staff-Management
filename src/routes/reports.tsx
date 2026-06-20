@@ -463,9 +463,9 @@ function ReportsPage() {
                   </thead>
                   <tbody>
                     {["GL 8", "GL 9", "GL 10", "GL 12", "GL 14", "GL 16"].map((gl: string) => {
-                      const count = staff.filter((s: any) => s.gradeLevel.includes(gl)).length;
+                      const count = staff.filter((s: any) => (s.gradeLevel || "").includes(gl)).length;
                       const subtotal = staff
-                        .filter((s: any) => s.gradeLevel.includes(gl) && s.status === "Active")
+                        .filter((s: any) => (s.gradeLevel || "").includes(gl) && s.status === "Active")
                         .reduce((sum: number, s: any) => sum + getSalaryForStaff(s), 0);
                       const avg = count ? Math.round(subtotal / count) : 0;
                       return (

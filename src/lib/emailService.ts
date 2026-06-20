@@ -10,60 +10,36 @@
 const FROM_ADDRESS = 'no-reply@gdu.gov.ng';
 const FROM_NAME = 'GDU Portal';
 
-function getApiConfig(): { apiUrl: string; apiKey: string | undefined } {
-  const apiUrl =
-    (typeof process !== 'undefined' && process.env?.VITE_EMAIL_API_URL) ||
-    (import.meta.env?.VITE_EMAIL_API_URL as string) ||
-    'https://api.resend.com/emails';
-  const apiKey =
-    (typeof process !== 'undefined' && process.env?.VITE_EMAIL_API_KEY) ||
-    (import.meta.env?.VITE_EMAIL_API_KEY as string | undefined);
-  return { apiUrl, apiKey };
-}
+
 
 async function sendEmail(params: {
   to: string;
   subject: string;
   html: string;
 }): Promise<{ sent: boolean; error?: string }> {
-  const { apiUrl, apiKey } = getApiConfig();
-
-  if (!apiKey) {
-    const msg = 'Email API key (VITE_EMAIL_API_KEY) is not configured.';
-    console.warn('[emailService]', msg);
-    return { sent: false, error: msg };
-  }
-
+  // Forward email request to backend endpoint
   try {
-    const res = await fetch(apiUrl, {
+    const backendUrl = '/api/email';
+    const res = await fetch(backendUrl, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
+        // Optional secret for protection; set EMAIL_API_SECRET in server env if needed
+        ...(typeof process !== 'undefined' && process.env?.EMAIL_API_SECRET ? { Authorization: `Bearer ${process.env.EMAIL_API_SECRET}` } : {}),
       },
-      body: JSON.stringify({
-        from: `${FROM_NAME} <${FROM_ADDRESS}>`,
-        to: params.to,
-        subject: params.subject,
-        html: params.html,
-      }),
+      body: JSON.stringify(params),
     });
 
     if (!res.ok) {
       const errText = await res.text().catch(() => res.statusText);
-      console.error('[emailService] Resend API error:', res.status, errText);
-      return {
-        sent: false,
-        error: `Email provider returned ${res.status}. ${errText}`,
-      };
+      console.error('[emailService] Backend email error:', res.status, errText);
+      return { sent: false, error: `Backend email service returned ${res.status}. ${errText}` };
     }
-
-    const body = await res.json().catch(() => ({}));
-    console.info('[emailService] Email sent OK. ID:', (body as any)?.id ?? '—', '→', params.to);
-    return { sent: true };
+    const data = await res.json();
+    return { sent: data.sent ?? true };
   } catch (e: any) {
-    console.error('[emailService] Network/fetch error:', e);
-    return { sent: false, error: e?.message ?? 'Network error sending email.' };
+    console.error('[emailService] Network error sending email via backend:', e);
+    return { sent: false, error: e?.message ?? 'Network error' };
   }
 }
 

@@ -31,7 +31,9 @@ CREATE TABLE IF NOT EXISTS staff (
   last_seen_at TEXT,
   login_count INT DEFAULT 0,
   is_online BOOLEAN DEFAULT FALSE,
-  is_verified BOOLEAN DEFAULT FALSE
+  is_verified BOOLEAN DEFAULT FALSE,
+  status TEXT DEFAULT 'Active',
+  password_hash TEXT
 );
 
 -- 12. Staff OTPs Table

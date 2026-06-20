@@ -65,17 +65,56 @@ function LoginPage() {
 
     // Find staff by email or staff ID
     try {
+      let staffId = "";
       const { data: staff, error: staffErr } = await insforgeClient.database
         .from('staff')
         .select('id')
-        .or(`email.eq.${resetEmail},staff_id.eq.${resetEmail}`)
+        .or(`email.ilike.${resetEmail},staff_id.ilike.${resetEmail}`)
         .maybeSingle();
-      if (staffErr) throw staffErr;
-      if (!staff) {
+      
+      if (staff) {
+        staffId = staff.id;
+      } else {
+        // Fallback to local storage sync
+        let localStaffList: any[] = [];
+        try {
+          const raw = localStorage.getItem("gdu:staff");
+          if (raw) localStaffList = JSON.parse(raw);
+        } catch {}
+
+        let foundLocally = null;
+        if (!resetEmail.includes("@")) {
+          foundLocally = localStaffList.find(s => s.staffId?.toLowerCase() === resetEmail.toLowerCase() || s.staff_id?.toLowerCase() === resetEmail.toLowerCase());
+        } else {
+          foundLocally = localStaffList.find(s => s.email?.toLowerCase() === resetEmail.toLowerCase());
+        }
+
+        if (foundLocally) {
+          const profile = {
+            id: foundLocally.id || String(Math.random()),
+            staff_id: foundLocally.staffId || foundLocally.staff_id,
+            full_name: foundLocally.fullName || foundLocally.full_name || foundLocally.name,
+            email: foundLocally.email,
+            phone: foundLocally.phone || "",
+            role: foundLocally.role || "staff",
+            department: foundLocally.department || "",
+            position: foundLocally.position || "",
+            status: foundLocally.status || "Active",
+          };
+          try {
+            await insforgeClient.database.from("staff").upsert([profile]);
+            staffId = profile.id;
+          } catch (err) {
+            console.error("Failed to auto-sync local staff for OTP:", err);
+          }
+        }
+      }
+
+      if (!staffId) {
         toast.error("Account not found. Please verify your email or staff ID.");
         return;
       }
-      const staffId = staff.id;
+
       setResetStaffId(staffId);
       // Generate OTP
       const { success, error } = await generateOtp(staffId);

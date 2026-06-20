@@ -52,23 +52,25 @@ export async function verifyOtp(
       .eq('id', record.id);
     if (updateError) throw updateError;
 
-    // Record that the password was changed via OTP (actual auth password update happens server-side)
+    // Update password if provided
     if (newPassword) {
-      const { data: staff, error: staffErr } = await client.database
+      // Record password change intent in DB
+      await client.database
         .from('staff')
-        .select('id')
-        .eq('staff_id', staffId)
-        .maybeSingle();
-      if (staffErr) throw staffErr;
-      if (staff && staff.id) {
-        // Record password change intent in DB
-        await client.database
-          .from('staff')
-          .update({ password_reset_at: new Date().toISOString() })
-          .eq('id', staff.id)
-          .then(({ error }) => {
-            if (error) console.warn('otpVerify: could not record password change', error);
-          });
+        .update({ password_reset_at: new Date().toISOString() })
+        .eq('id', staffId)
+        .then(({ error }) => {
+          if (error) console.warn('otpVerify: could not record password change', error);
+        });
+
+      // Actually update the auth user's password via admin client
+      try {
+        const admin = await import('../../src/lib/adminClient').then(m => m.default);
+        const { error: updateError } = await admin.auth.admin.updateUserById(staffId, { password: newPassword });
+        if (updateError) throw updateError;
+      } catch (adminError: any) {
+        console.error('Failed to update staff auth password via admin client during OTP verify:', adminError);
+        return { success: false, error: 'Failed to update credentials. Please contact an administrator.' };
       }
     }
 

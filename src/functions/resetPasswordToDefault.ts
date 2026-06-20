@@ -1,4 +1,5 @@
 import { createClient } from '@insforge/sdk';
+import bcrypt from 'bcryptjs';
 import { sendDefaultPasswordEmail } from '../lib/emailService';
 import { DATABASE_MODE } from '@/config/databaseMode';
 
@@ -32,12 +33,19 @@ export async function resetPasswordToDefault(
     if (!staff) return { success: false, emailSent: false, error: 'Staff not found.' };
 
     // 2. Record the default password reset in DB
+    const hash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
     await client.database
       .from('staff')
-      .update({ password_reset_at: new Date().toISOString(), password_reset_to_default: true })
+      .update({ 
+         password_reset_at: new Date().toISOString(), 
+         password_reset_to_default: true,
+         password_hash: hash
+      })
       .eq('id', staffId)
       .then(({ error }) => {
-        if (error) console.warn('[resetPasswordToDefault] DB update warn:', error);
+        if (error) {
+          console.warn('[resetPasswordToDefault] DB update warn:', error);
+        }
       });
 
     // 3. Email the staff their default credentials

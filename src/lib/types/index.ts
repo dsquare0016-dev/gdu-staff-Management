@@ -46,6 +46,8 @@ export interface Staff {
   passport?: string;
   signature?: string;
   retirementDate?: string;
+  is_verified?: boolean;
+  password_hash?: string;
   paymentStatus?: "Pending" | "Processing" | "Paid";
   approvalStatus?: "Pending" | "Approved" | "Declined";
   lastPaymentDate?: string;

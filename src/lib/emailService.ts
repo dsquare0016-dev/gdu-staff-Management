@@ -7,10 +7,8 @@
  * callers can surface accurate success/failure to the user.
  */
 
-const FROM_ADDRESS = 'no-reply@gdu.gov.ng';
-const FROM_NAME = 'GDU Portal';
-
-
+const FROM_ADDRESS = "no-reply@gdu.gov.ng";
+const FROM_NAME = "GDU Portal";
 
 async function sendEmail(params: {
   to: string;
@@ -19,27 +17,29 @@ async function sendEmail(params: {
 }): Promise<{ sent: boolean; error?: string }> {
   // Forward email request to backend endpoint
   try {
-    const backendUrl = '/api/email';
+    const backendUrl = "/api/email";
     const res = await fetch(backendUrl, {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
         // Optional secret for protection; set EMAIL_API_SECRET in server env if needed
-        ...(typeof process !== 'undefined' && process.env?.EMAIL_API_SECRET ? { Authorization: `Bearer ${process.env.EMAIL_API_SECRET}` } : {}),
+        ...(typeof process !== "undefined" && process.env?.EMAIL_API_SECRET
+          ? { Authorization: `Bearer ${process.env.EMAIL_API_SECRET}` }
+          : {}),
       },
       body: JSON.stringify(params),
     });
 
     if (!res.ok) {
       const errText = await res.text().catch(() => res.statusText);
-      console.error('[emailService] Backend email error:', res.status, errText);
+      console.error("[emailService] Backend email error:", res.status, errText);
       return { sent: false, error: `Backend email service returned ${res.status}. ${errText}` };
     }
     const data = await res.json();
     return { sent: data.sent ?? true };
   } catch (e: any) {
-    console.error('[emailService] Network error sending email via backend:', e);
-    return { sent: false, error: e?.message ?? 'Network error' };
+    console.error("[emailService] Network error sending email via backend:", e);
+    return { sent: false, error: e?.message ?? "Network error" };
   }
 }
 
@@ -75,7 +75,7 @@ function baseLayout(title: string, body: string): string {
   <div class="wrap">
     <div class="header">
       <h1>Kogi State GDU Portal</h1>
-      <p>Official staff communication — ${new Date().toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })}</p>
+      <p>Official staff communication — ${new Date().toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}</p>
     </div>
     <div class="body">${body}</div>
     <div class="footer">This is an automated message from the Kogi State Government Digital Unit (GDU) Portal.<br/>Please do not reply to this email.</div>
@@ -96,11 +96,13 @@ export async function sendInvitationEmail(params: {
   department: string;
 }): Promise<void> {
   const { staffId, email, otp, fullName, role, department } = params;
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://gdu.gov.ng';
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://gdu.gov.ng";
   const verificationLink = `${origin}/invite?staffId=${staffId}`;
   const loginLink = `${origin}/`;
 
-  const html = baseLayout('Welcome to GDU Portal', `
+  const html = baseLayout(
+    "Welcome to GDU Portal",
+    `
     <p>Dear <strong>${fullName}</strong>,</p>
     <p>Welcome to the <strong>Kogi State GDU Portal</strong>. Your staff account has been created.</p>
     <div class="info-box">
@@ -117,11 +119,16 @@ export async function sendInvitationEmail(params: {
     <p>After verification, log in at: <a href="${loginLink}">${loginLink}</a></p>
     <div class="warning">⚠️ This OTP expires in <strong>10 minutes</strong>. Do not share it with anyone.</div>
     <p>Best regards,<br/><strong>GDU Admin Team</strong></p>
-  `);
+  `,
+  );
 
-  const { sent, error } = await sendEmail({ to: email, subject: 'Your GDU Portal Invitation', html });
+  const { sent, error } = await sendEmail({
+    to: email,
+    subject: "Your GDU Portal Invitation",
+    html,
+  });
   if (!sent) {
-    console.error('[sendInvitationEmail] failed:', error);
+    console.error("[sendInvitationEmail] failed:", error);
   }
 }
 
@@ -133,21 +140,24 @@ export async function sendPasswordResetEmail(params: {
   resetLink: string;
 }): Promise<{ sent: boolean; error?: string }> {
   const { email, fullName, staffId, resetLink } = params;
-  const html = baseLayout('Password Reset Request', `
+  const html = baseLayout(
+    "Password Reset Request",
+    `
     <p>Dear <strong>${fullName}</strong>,</p>
     <p>A password reset has been requested for your GDU Portal account.</p>
     <div class="info-box">
       <table>
         <tr><td>Staff ID</td><td>${staffId}</td></tr>
-        <tr><td>Requested at</td><td>${new Date().toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })}</td></tr>
+        <tr><td>Requested at</td><td>${new Date().toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}</td></tr>
       </table>
     </div>
     <p>Click the button below to set a new password:</p>
     <p><a class="btn" href="${resetLink}">Reset My Password</a></p>
     <div class="warning">⚠️ This link expires in <strong>10 minutes</strong>. If you did not request this, please contact your administrator immediately.</div>
     <p>Best regards,<br/><strong>GDU Admin Team</strong></p>
-  `);
-  return sendEmail({ to: email, subject: 'GDU Portal — Password Reset Request', html });
+  `,
+  );
+  return sendEmail({ to: email, subject: "GDU Portal — Password Reset Request", html });
 }
 
 /** Notify staff that password has been changed directly */
@@ -158,22 +168,24 @@ export async function sendPasswordChangedNotificationEmail(params: {
   newPassword?: string;
 }): Promise<{ sent: boolean; error?: string }> {
   const { email, fullName, staffId, newPassword } = params;
-  const html = baseLayout('Password Changed', `
+  const html = baseLayout(
+    "Password Changed",
+    `
     <p>Dear <strong>${fullName}</strong>,</p>
     <p>Your GDU Portal account password has been updated by an administrator.</p>
     <div class="info-box">
       <table>
         <tr><td>Staff ID</td><td>${staffId}</td></tr>
-        <tr><td>Updated at</td><td>${new Date().toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })}</td></tr>
-        ${newPassword ? `<tr><td>New Password</td><td><strong>${newPassword}</strong></td></tr>` : ''}
+        <tr><td>Updated at</td><td>${new Date().toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}</td></tr>
+        ${newPassword ? `<tr><td>New Password</td><td><strong>${newPassword}</strong></td></tr>` : ""}
       </table>
     </div>
     <p>If you did not request or approve this change, please contact support immediately.</p>
     <p>Best regards,<br/><strong>GDU Admin Team</strong></p>
-  `);
-  return sendEmail({ to: email, subject: 'GDU Portal — Password Changed Notification', html });
+  `,
+  );
+  return sendEmail({ to: email, subject: "GDU Portal — Password Changed Notification", html });
 }
-
 
 /** Reset to default — informs staff of their new default password */
 export async function sendDefaultPasswordEmail(params: {
@@ -184,7 +196,9 @@ export async function sendDefaultPasswordEmail(params: {
   portalUrl: string;
 }): Promise<{ sent: boolean; error?: string }> {
   const { email, fullName, staffId, defaultPassword, portalUrl } = params;
-  const html = baseLayout('Password Reset to Default', `
+  const html = baseLayout(
+    "Password Reset to Default",
+    `
     <p>Dear <strong>${fullName}</strong>,</p>
     <p>Your GDU Portal password has been <strong>reset to the default</strong> by an administrator.</p>
     <div class="info-box">
@@ -193,13 +207,14 @@ export async function sendDefaultPasswordEmail(params: {
         <tr><td>Login Email</td><td>${email}</td></tr>
         <tr><td>New Password</td><td><strong>${defaultPassword}</strong></td></tr>
         <tr><td>Portal URL</td><td><a href="${portalUrl}">${portalUrl}</a></td></tr>
-        <tr><td>Reset at</td><td>${new Date().toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })}</td></tr>
+        <tr><td>Reset at</td><td>${new Date().toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}</td></tr>
       </table>
     </div>
     <div class="warning">⚠️ Please log in immediately and change your password for security.</div>
     <p>Best regards,<br/><strong>GDU Admin Team</strong></p>
-  `);
-  return sendEmail({ to: email, subject: 'GDU Portal — Password Reset to Default', html });
+  `,
+  );
+  return sendEmail({ to: email, subject: "GDU Portal — Password Reset to Default", html });
 }
 
 /** OTP email — sends a new OTP to staff */
@@ -210,11 +225,13 @@ export async function sendOtpEmail(params: {
   otp: string;
   action?: string;
 }): Promise<{ sent: boolean; error?: string }> {
-  const { email, fullName, staffId, otp, action = 'verification' } = params;
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://gdu.gov.ng';
+  const { email, fullName, staffId, otp, action = "verification" } = params;
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://gdu.gov.ng";
   const verifyLink = `${origin}/invite?staffId=${staffId}`;
 
-  const html = baseLayout('Your GDU Portal OTP', `
+  const html = baseLayout(
+    "Your GDU Portal OTP",
+    `
     <p>Dear <strong>${fullName}</strong>,</p>
     <p>Here is your one-time password (OTP) for <strong>${action}</strong> on the GDU Portal:</p>
     <div class="info-box">
@@ -228,8 +245,9 @@ export async function sendOtpEmail(params: {
     <p><a class="btn" href="${verifyLink}">Open Portal</a></p>
     <div class="warning">⚠️ Never share this OTP with anyone, including administrators.</div>
     <p>Best regards,<br/><strong>GDU Admin Team</strong></p>
-  `);
-  return sendEmail({ to: email, subject: 'GDU Portal — Your OTP Code', html });
+  `,
+  );
+  return sendEmail({ to: email, subject: "GDU Portal — Your OTP Code", html });
 }
 
 /** Login details — sent to staff after account creation or on request */
@@ -240,7 +258,9 @@ export async function sendLoginDetailsEmailTemplate(params: {
   portalUrl: string;
 }): Promise<{ sent: boolean; error?: string }> {
   const { email, fullName, staffId, portalUrl } = params;
-  const html = baseLayout('Your GDU Portal Login Details', `
+  const html = baseLayout(
+    "Your GDU Portal Login Details",
+    `
     <p>Dear <strong>${fullName}</strong>,</p>
     <p>Here are your GDU Portal login details:</p>
     <div class="info-box">
@@ -255,8 +275,9 @@ export async function sendLoginDetailsEmailTemplate(params: {
     <p>If you have forgotten your password, click <a href="${portalUrl}/invite">Reset Password</a>.</p>
     <div class="warning">⚠️ If you did not request this email, please contact your administrator.</div>
     <p>Best regards,<br/><strong>GDU Admin Team</strong></p>
-  `);
-  return sendEmail({ to: email, subject: 'GDU Portal — Your Login Details', html });
+  `,
+  );
+  return sendEmail({ to: email, subject: "GDU Portal — Your Login Details", html });
 }
 
 /** Password reset link email */
@@ -265,7 +286,7 @@ export async function sendPasswordResetLinkEmail(params: {
   fullName: string;
   staffId: string;
 }): Promise<{ sent: boolean; error?: string }> {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://gdu.gov.ng';
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://gdu.gov.ng";
   const resetLink = `${origin}/invite?staffId=${params.staffId}`;
   return sendPasswordResetEmail({
     email: params.email,

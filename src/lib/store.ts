@@ -1,26 +1,84 @@
 import { useEffect, useState, useCallback } from "react";
 import { read, write } from "@/lib/adapters/localStore";
-import insforgeClient from '@/lib/insforgeClient';
+import insforgeClient from "@/lib/insforgeClient";
 import { DATABASE_MODE } from "@/config/databaseMode";
 import {
-  STAFF, DEPARTMENTS, ATTENDANCE, ALLOWANCES, ANNOUNCEMENTS,
-  NOTIFICATIONS, TICKETS, DOCUMENTS, AUDIT_LOGS,
+  STAFF,
+  DEPARTMENTS,
+  ATTENDANCE,
+  ALLOWANCES,
+  ANNOUNCEMENTS,
+  NOTIFICATIONS,
+  TICKETS,
+  DOCUMENTS,
+  AUDIT_LOGS,
 } from "@/lib/mock/seed";
-import type {
-  Staff, Department, AttendanceRecord, AllowanceRequest, Announcement,
-  Notification, Ticket, DocumentItem, AuditLog, ChatMessage, PaymentHistory,
-  ChatGroup, ChatGroupMember
+
+export interface MessageAttachment {
+  id: string;
+  messageId: string;
+  uploadedBy: string;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  storagePath: string;
+  publicUrl: string;
+  createdAt: string;
+}
+
+export interface VoiceNote {
+  id: string;
+  messageId: string;
+  uploadedBy: string;
+  duration: number;
+  storagePath: string;
+  publicUrl: string;
+  createdAt: string;
+}
+
+export type {
+  Staff,
+  Department,
+  AttendanceRecord,
+  AllowanceRequest,
+  Announcement,
+  Notification,
+  Ticket,
+  DocumentItem,
+  AuditLog,
+  ChatMessage,
+  PaymentHistory,
+  ChatGroup,
+  ChatGroupMember,
+  SystemAlert,
 } from "@/lib/types";
 
+export interface OrganogramNode {
+  id: string;
+  name: string;
+  role: string;
+  department?: string;
+  parentId: string | null;
+}
+
 type Seeds = {
-  staff: Staff[]; departments: Department[]; attendance: AttendanceRecord[];
-  allowances: AllowanceRequest[]; announcements: Announcement[];
-  notifications: Notification[]; tickets: Ticket[]; documents: DocumentItem[];
+  staff: Staff[];
+  departments: Department[];
+  attendance: AttendanceRecord[];
+  allowances: AllowanceRequest[];
+  announcements: Announcement[];
+  notifications: Notification[];
+  tickets: Ticket[];
+  documents: DocumentItem[];
   auditLogs: AuditLog[];
   chatMessages: ChatMessage[];
   paymentHistory: PaymentHistory[];
   chatGroups: ChatGroup[];
   chatGroupMembers: ChatGroupMember[];
+  systemAlerts: SystemAlert[];
+  organogramNodes: OrganogramNode[];
+  messageAttachments: MessageAttachment[];
+  voiceNotes: VoiceNote[];
 };
 
 if (typeof window !== "undefined") {
@@ -28,11 +86,25 @@ if (typeof window !== "undefined") {
   const currentReset = localStorage.getItem("gdu:data_reset_ver");
   if (currentReset !== RESET_VERSION) {
     const keysToReset = [
-      "staff", "departments", "attendance", "allowances", "announcements", 
-      "notifications", "tickets", "documents", "auditLogs", 
-      "chatMessages", "paymentHistory", "chatGroups", "chatGroupMembers"
+      "staff",
+      "departments",
+      "attendance",
+      "allowances",
+      "announcements",
+      "notifications",
+      "tickets",
+      "documents",
+      "auditLogs",
+      "chatMessages",
+      "paymentHistory",
+      "chatGroups",
+      "chatGroupMembers",
+      "systemAlerts",
+      "organogramNodes",
+      "messageAttachments",
+      "voiceNotes",
     ];
-    keysToReset.forEach(k => {
+    keysToReset.forEach((k) => {
       localStorage.removeItem(k);
       localStorage.removeItem(`gdu:seeded:${k}`);
     });
@@ -41,17 +113,54 @@ if (typeof window !== "undefined") {
 }
 
 const SEEDS: Seeds = {
-  staff: STAFF, departments: DEPARTMENTS, attendance: ATTENDANCE,
-  allowances: ALLOWANCES, announcements: ANNOUNCEMENTS, notifications: NOTIFICATIONS,
-  tickets: TICKETS, documents: DOCUMENTS, auditLogs: AUDIT_LOGS,
+  staff: STAFF,
+  departments: DEPARTMENTS,
+  attendance: ATTENDANCE,
+  allowances: ALLOWANCES,
+  announcements: ANNOUNCEMENTS,
+  notifications: NOTIFICATIONS,
+  tickets: TICKETS,
+  documents: DOCUMENTS,
+  auditLogs: AUDIT_LOGS,
   chatMessages: [],
   paymentHistory: [],
   chatGroups: [
-    { id: "g_general", name: "General GDU Hub", description: "General discussions for GDU", createdBy: "GDU001", createdAt: new Date().toISOString() }
+    {
+      id: "g_general",
+      name: "General GDU Hub",
+      description: "General discussions for GDU",
+      createdBy: "GDU001",
+      createdAt: new Date().toISOString(),
+    },
   ],
   chatGroupMembers: [
-    { id: "gm1", groupId: "g_general", staffId: "GDU001", role: "admin", joinedAt: new Date().toISOString() }
-  ]
+    {
+      id: "gm1",
+      groupId: "g_general",
+      staffId: "GDU001",
+      role: "admin",
+      joinedAt: new Date().toISOString(),
+    },
+  ],
+  systemAlerts: [
+    {
+      id: "a_1",
+      title: "Security Policies Control Enabled",
+      body: "Admin has updated security requirements. Please review password settings and 2FA rules under settings.",
+      createdAt: new Date().toISOString(),
+      type: "warning",
+    },
+    {
+      id: "a_2",
+      title: "System Maintenance Schedule",
+      body: "The GDU Portal will undergo upgrades tonight starting 23:00 WAT. Maintenance page will render for non-admin users.",
+      createdAt: new Date().toISOString(),
+      type: "info",
+    },
+  ],
+  organogramNodes: [],
+  messageAttachments: [],
+  voiceNotes: [],
 };
 
 // Map seed keys to database table names
@@ -61,9 +170,12 @@ function mapKeyToTable(key: string): string {
   if (key === "paymentHistory") return "payment_history";
   if (key === "chatGroups") return "chat_groups";
   if (key === "chatGroupMembers") return "chat_group_members";
+  if (key === "systemAlerts") return "system_alerts";
+  if (key === "organogramNodes") return "organogram_nodes";
+  if (key === "messageAttachments") return "message_attachments";
+  if (key === "voiceNotes") return "voice_notes";
   return key; // staff, departments, allowances, etc.
 }
-
 
 // Map camelCase to snake_case for DB columns
 function camelToSnake(str: string): string {
@@ -73,7 +185,7 @@ function camelToSnake(str: string): string {
 // Map snake_case to camelCase for TS
 function snakeToCamel(str: string): string {
   return str.replace(/([-_][a-z])/g, (group) =>
-    group.toUpperCase().replace("-", "").replace("_", "")
+    group.toUpperCase().replace("-", "").replace("_", ""),
   );
 }
 
@@ -122,15 +234,15 @@ export function useCollection<K extends keyof Seeds>(key: K) {
       // Mock mode: use local data only
       const localData = read(key, SEEDS[key]);
       if (key === "chatMessages" && (!localData || localData.length === 0)) {
-        setData(SEEDS.chatMessages);
+        setData(SEEDS.chatMessages as any);
         write(key, SEEDS.chatMessages);
       } else if (key === "staff" && Array.isArray(localData)) {
-        const hasNewFields = localData.some(s => s.transferStatus !== undefined);
+        const hasNewFields = localData.some((s: any) => s.transferStatus !== undefined);
         if (!hasNewFields) {
-          setData(SEEDS.staff);
+          setData(SEEDS.staff as any);
           write(key, SEEDS.staff);
         } else {
-          setData(localData);
+          setData(localData as any);
         }
       } else {
         setData(localData);
@@ -168,7 +280,9 @@ export function useCollection<K extends keyof Seeds>(key: K) {
               const seedData = SEEDS[key];
               if (seedData && seedData.length > 0) {
                 const mappedSeed = mapObjKeys(seedData, camelToSnake);
-                const { error: seedError } = await insforgeClient.database.from(tableName).insert(mappedSeed);
+                const { error: seedError } = await insforgeClient.database
+                  .from(tableName)
+                  .insert(mappedSeed);
                 if (!seedError && active) {
                   setData(seedData);
                   localStorage.setItem(`gdu:seeded:${key}`, "true");
@@ -195,7 +309,10 @@ export function useCollection<K extends keyof Seeds>(key: K) {
     loadData();
 
     let intervalId: any;
-    if (DATABASE_MODE === "supabase" && ["chatMessages", "chatGroups", "chatGroupMembers"].includes(key)) {
+    if (
+      DATABASE_MODE === "supabase" &&
+      ["chatMessages", "chatGroups", "chatGroupMembers"].includes(key)
+    ) {
       intervalId = setInterval(loadData, 5000);
     }
 
@@ -205,32 +322,122 @@ export function useCollection<K extends keyof Seeds>(key: K) {
     };
   }, [key]);
 
-  const update = useCallback(async (next: Seeds[K]) => {
-    setData(next);
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("gdu:collection_updated", { detail: { key, next } }));
+  const update = useCallback(
+    async (next: Seeds[K]) => {
+      setData(next);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("gdu:collection_updated", { detail: { key, next } }));
+      }
+      if (DATABASE_MODE === "mock") {
+        write(key, next);
+        return;
+      }
+
+      // InsForge write
+      if (DATABASE_MODE === "supabase") {
+        try {
+          const tableName = mapKeyToTable(key);
+          // Do not perform full table upserts on append-only logs like chat messages to avoid primary key conflicts
+          if (key === "chatMessages") return;
+
+          const mappedNext = mapObjKeys(next, camelToSnake);
+          const { error } = await insforgeClient.database.from(tableName).upsert(mappedNext);
+          if (error) throw error;
+        } catch (err: any) {
+          console.error(`InsForge write failed for ${key}, falling back to localStorage:`, err);
+          write(key, next);
+          setError(null);
+        }
+      } else {
+        write(key, next);
+      }
+    },
+    [key],
+  );
+
+  return [data, update, loading, error] as const;
+}
+
+export function useAppSettings<T>(key: string, defaultState: T) {
+  const [data, setData] = useState<T>(() => {
+    if (typeof window !== "undefined" && DATABASE_MODE === "mock") {
+      return read(key, defaultState);
     }
+    return defaultState;
+  });
+  const [loading, setLoading] = useState(DATABASE_MODE === "supabase");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
     if (DATABASE_MODE === "mock") {
-      write(key, next);
+      setData(read(key, defaultState));
+      setLoading(false);
       return;
     }
 
-    // InsForge write
-    if (DATABASE_MODE === "supabase") {
+    let active = true;
+    async function loadData() {
       try {
-        const tableName = mapKeyToTable(key);
-        const mappedNext = mapObjKeys(next, camelToSnake);
-        const { error } = await insforgeClient.database.from(tableName).upsert(mappedNext);
+        setLoading(true);
+        const { data: dbData, error: dbError } = await insforgeClient.database
+          .from("app_settings")
+          .select("value")
+          .eq("key", key)
+          .single();
+
+        if (dbError && dbError.code !== "PGRST116") throw dbError; // Ignore row not found
+
+        if (active) {
+          if (dbData && dbData.value !== undefined) {
+            setData(dbData.value as T);
+          } else {
+            setData(defaultState);
+            // Auto-seed
+            await insforgeClient.database
+              .from("app_settings")
+              .insert({ key, value: defaultState as any, updated_at: new Date().toISOString() });
+          }
+        }
+      } catch (err: any) {
+        console.error(`InsForge load failed for app_settings ${key}, falling back:`, err);
+        if (active) {
+          setData(read(key, defaultState));
+          setError(null);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadData();
+
+    return () => {
+      active = false;
+    };
+  }, [key]);
+
+  const update = useCallback(
+    async (next: T) => {
+      setData(next);
+      if (DATABASE_MODE === "mock") {
+        write(key, next);
+        return;
+      }
+      try {
+        const { error } = await insforgeClient.database.from("app_settings").upsert({
+          key,
+          value: next as any,
+          updated_at: new Date().toISOString(),
+        });
         if (error) throw error;
       } catch (err: any) {
-        console.error(`InsForge write failed for ${key}, falling back to localStorage:`, err);
+        console.error(`InsForge write failed for app_settings ${key}:`, err);
         write(key, next);
         setError(null);
       }
-    } else {
-      write(key, next);
-    }
-  }, [key]);
+    },
+    [key],
+  );
 
   return [data, update, loading, error] as const;
 }

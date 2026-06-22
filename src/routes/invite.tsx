@@ -20,7 +20,7 @@ export const Route = createFileRoute("/invite")({
 
 function InvitePage() {
   // Extract staffId from query params
-  const { staffId } = useSearch({ from: "/invite" });
+  const { staffId } = useSearch({ from: "/invite" }) as any;
   const navigate = useNavigate();
 
   const [otp, setOtp] = useState("");
@@ -54,7 +54,7 @@ function InvitePage() {
       if (success) {
         toast.success("Your account has been verified and password set!");
         // Redirect to login page after a short delay
-        setTimeout(() => navigate({ to: "/login" }), 1500);
+        setTimeout(() => navigate({ to: "/" }), 1500);
       } else {
         toast.error(error ?? "Verification failed.");
       }

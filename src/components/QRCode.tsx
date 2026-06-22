@@ -4,14 +4,14 @@ export function QRCode({ value, size = 120 }: { value: string; size?: number }) 
   // Generate a deterministic 21x21 grid for QR version 1
   const grid: boolean[][] = [];
   const dimension = 21;
-  
+
   // Seed hash function from value string
   let seed = 0;
   for (let i = 0; i < value.length; i++) {
     seed = (seed << 5) - seed + value.charCodeAt(i);
     seed |= 0;
   }
-  
+
   const random = () => {
     const x = Math.sin(seed++) * 10000;
     return x - Math.floor(x);
@@ -60,9 +60,14 @@ export function QRCode({ value, size = 120 }: { value: string; size?: number }) 
   const cellSize = size / dimension;
 
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="bg-white p-2 rounded-lg shadow-sm border border-slate-200 shrink-0">
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      className="bg-white p-2 rounded-lg shadow-sm border border-slate-200 shrink-0"
+    >
       {grid.map((row, r) =>
-        row.map((active, c) => (
+        row.map((active, c) =>
           active ? (
             <rect
               key={`${r}-${c}`}
@@ -72,8 +77,8 @@ export function QRCode({ value, size = 120 }: { value: string; size?: number }) 
               height={cellSize + 0.1}
               fill="#0f172a"
             />
-          ) : null
-        ))
+          ) : null,
+        ),
       )}
     </svg>
   );

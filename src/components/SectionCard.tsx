@@ -1,7 +1,17 @@
 import { type ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 
-export function SectionCard({ title, action, children, className = "" }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
+export function SectionCard({
+  title,
+  action,
+  children,
+  className = "",
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <Card className={`p-5 ${className}`}>
       <div className="flex items-center justify-between mb-4 gap-2">

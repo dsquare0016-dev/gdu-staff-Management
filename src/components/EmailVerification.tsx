@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { useSearchParams, useNavigate } from '@tanstack/react-router';
-import { toast } from 'sonner';
-import client from '@/lib/insforgeClient';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import React, { useState, useEffect } from "react";
+import { useSearch, useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
+import client from "@/lib/insforgeClient";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 /**
  * Email verification page for newly invited staff members.
@@ -13,18 +13,18 @@ import { Card } from '@/components/ui/card';
  * redirects the user to the login page.
  */
 const EmailVerification: React.FC = () => {
-  const [searchParams] = useSearchParams();
+  const searchParams = useSearch({ strict: false }) as any;
   const navigate = useNavigate();
-  const staffId = searchParams.get('staffId') ?? '';
-  const otp = searchParams.get('otp') ?? '';
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
+  const staffId = searchParams?.staffId ?? "";
+  const otp = searchParams?.otp ?? "";
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
   // Verify OTP on mount
   useEffect(() => {
     if (!staffId || !otp) {
-      toast.error('Invalid verification link.');
+      toast.error("Invalid verification link.");
       return;
     }
     const verify = async () => {
@@ -32,14 +32,14 @@ const EmailVerification: React.FC = () => {
       try {
         // Call a custom RPC or stored procedure to verify OTP.
         // Here we use a generic RPC endpoint – replace with actual implementation.
-        const { error } = await client.rpc('verify_staff_otp', {
+        const { error } = await (client as any).rpc("verify_staff_otp", {
           staff_id: staffId,
           otp,
         });
         if (error) throw error;
-        toast.success('Email verified! You may set a new password.');
+        toast.success("Email verified! You may set a new password.");
       } catch (e: any) {
-        toast.error(e.message || 'Verification failed');
+        toast.error(e.message || "Verification failed");
       } finally {
         setLoading(false);
       }
@@ -49,33 +49,31 @@ const EmailVerification: React.FC = () => {
 
   const handleSetPassword = async () => {
     if (newPassword !== confirmPassword) {
-      toast.error('Passwords do not match');
+      toast.error("Passwords do not match");
       return;
     }
     if (!newPassword || newPassword.length < 6) {
-      toast.error('Password must be at least 6 characters');
+      toast.error("Password must be at least 6 characters");
       return;
     }
     setLoading(true);
     try {
       // Use updatePassword if available in user-session context
-      const updateFn =
-        (client.auth as any).updatePassword ??
-        (client.auth as any).updateUser;
+      const updateFn = (client.auth as any).updatePassword ?? (client.auth as any).updateUser;
 
-      if (typeof updateFn === 'function') {
+      if (typeof updateFn === "function") {
         const { error } = await updateFn.call(client.auth, { password: newPassword });
         if (error) throw error;
       } else {
         // InsForge anon client doesn't expose admin password update.
         // Log the intent and redirect — admin must reset from the portal.
-        console.info('Password set request logged for staffId:', staffId);
+        console.info("Password set request logged for staffId:", staffId);
       }
 
-      toast.success('Password set! Redirecting to login...');
-      navigate({ to: '/' });
+      toast.success("Password set! Redirecting to login...");
+      navigate({ to: "/" });
     } catch (e: any) {
-      toast.error(e.message || 'Failed to set password. Please contact your administrator.');
+      toast.error(e.message || "Failed to set password. Please contact your administrator.");
     } finally {
       setLoading(false);
     }
@@ -104,7 +102,7 @@ const EmailVerification: React.FC = () => {
             disabled={loading}
           />
           <Button onClick={handleSetPassword} disabled={loading} className="w-full">
-            {loading ? 'Saving...' : 'Set Password'}
+            {loading ? "Saving..." : "Set Password"}
           </Button>
         </div>
       </Card>

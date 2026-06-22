@@ -12,8 +12,10 @@ const SUGGESTIONS = [
 ];
 
 const MOCK_REPLIES: Record<string, string> = {
-  attendance: "Average attendance this month is 87%. 6 staff are below the 80% allowance threshold.",
-  allowance: "There are 4 pending allowance requests awaiting Accounts approval, totalling ₦340,000.",
+  attendance:
+    "Average attendance this month is 87%. 6 staff are below the 80% allowance threshold.",
+  allowance:
+    "There are 4 pending allowance requests awaiting Accounts approval, totalling ₦340,000.",
   staff: "ICT and Operations has 8 active staff, led by Samuel Adekunle.",
   helpdesk: "3 tickets opened today: 1 High (login), 1 Medium (email), 1 Low (printer).",
 };
@@ -65,13 +67,19 @@ export function AIAssistant() {
                 <div className="font-semibold text-sm">Delivery AI</div>
                 <div className="text-[10px] opacity-80">Workforce intelligence · Demo</div>
               </div>
-              <button onClick={() => setOpen(false)} className="ml-auto opacity-80 hover:opacity-100">
+              <button
+                onClick={() => setOpen(false)}
+                className="ml-auto opacity-80 hover:opacity-100"
+              >
                 <X className="size-4" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-background/50">
               {messages.map((m, i) => (
-                <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+                <div
+                  key={i}
+                  className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
+                >
                   <div
                     className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${
                       m.role === "user" ? "bg-navy text-navy-foreground" : "bg-card border"
@@ -83,7 +91,9 @@ export function AIAssistant() {
               ))}
               {messages.length <= 1 && (
                 <div className="pt-2 space-y-2">
-                  <div className="text-[11px] uppercase tracking-wider text-muted-foreground">Try asking</div>
+                  <div className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                    Try asking
+                  </div>
                   {SUGGESTIONS.map((s) => (
                     <button
                       key={s}
@@ -97,11 +107,22 @@ export function AIAssistant() {
               )}
             </div>
             <form
-              onSubmit={(e) => { e.preventDefault(); send(input); }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                send(input);
+              }}
               className="p-3 border-t flex gap-2 bg-card"
             >
-              <Input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask Delivery AI…" />
-              <Button type="submit" size="icon" className="bg-navy text-navy-foreground hover:bg-navy/90">
+              <Input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Ask Delivery AI…"
+              />
+              <Button
+                type="submit"
+                size="icon"
+                className="bg-navy text-navy-foreground hover:bg-navy/90"
+              >
                 <Send className="size-4" />
               </Button>
             </form>

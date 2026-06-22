@@ -11,7 +11,11 @@ const SESSION_KEY = "gdu:session";
 interface AuthCtx {
   user: User | null;
   loading: boolean;
-  login: (emailOrId: string, password: string, role?: Role) => Promise<{ ok: boolean; error?: string; user?: User }>;
+  login: (
+    emailOrId: string,
+    password: string,
+    role?: Role,
+  ) => Promise<{ ok: boolean; error?: string; user?: User }>;
   logout: () => void;
 }
 
@@ -54,14 +58,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             // Restore from localStorage session as a fallback if present
             const raw = localStorage.getItem(SESSION_KEY);
             if (raw && active) setUser(JSON.parse(raw));
-            
+
             // Seed Super Admin if not present
             const { data: staffCheck } = await insforgeClient.database
               .from("staff")
               .select("id")
               .eq("email", "kogigdu@gmail.com")
               .maybeSingle();
-            
+
             if (!staffCheck && active) {
               console.log("Seeding initial Super Admin auth...");
               let signUpData = null;
@@ -69,7 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 const res = await insforgeClient.auth.signUp({
                   email: "kogigdu@gmail.com",
                   password: "GDU@kogi2026",
-                  name: "GDU Super Admin"
+                  name: "GDU Super Admin",
                 });
                 signUpData = res.data;
               } catch (err) {
@@ -88,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                   department: "DG Office",
                   position: "Super Administrator",
                   transfer_status: "Active / In Office",
-                  mda: "GDU Office"
+                  mda: "GDU Office",
                 };
                 try {
                   await insforgeClient.database.from("staff").insert([staffProfile]);
@@ -119,12 +123,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (emailOrId: string, password: string, role?: Role) => {
     let u: User | undefined;
+    let bypassAuth = false;
 
     if (DATABASE_MODE === "supabase") {
       try {
         let email = emailOrId;
         console.log(`[Auth Debug] Attempting login. Identifier: ${emailOrId}`);
-        
+
         let profile = null;
 
         // Fetch from DB
@@ -154,12 +159,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const raw = localStorage.getItem("gdu:staff");
             if (raw) localStaffList = JSON.parse(raw);
           } catch {}
-          
+
           let foundLocally = null;
           if (!emailOrId.includes("@")) {
-            foundLocally = localStaffList.find(s => s.staffId?.toLowerCase() === emailOrId.toLowerCase() || s.staff_id?.toLowerCase() === emailOrId.toLowerCase());
+            foundLocally = localStaffList.find(
+              (s) =>
+                s.staffId?.toLowerCase() === emailOrId.toLowerCase() ||
+                s.staff_id?.toLowerCase() === emailOrId.toLowerCase(),
+            );
           } else {
-            foundLocally = localStaffList.find(s => s.email?.toLowerCase() === emailOrId.toLowerCase());
+            foundLocally = localStaffList.find(
+              (s) => s.email?.toLowerCase() === emailOrId.toLowerCase(),
+            );
           }
 
           if (foundLocally) {
@@ -184,10 +195,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         email = profile.email;
-        console.log(`[Auth Debug] Profile found. Status: ${profile.status}, Saved Role: ${profile.role}, Selected Role: ${role}`);
+        console.log(
+          `[Auth Debug] Profile found. Status: ${profile.status}, Saved Role: ${profile.role}, Selected Role: ${role}`,
+        );
 
         if (role && profile.role !== "super_admin" && role !== profile.role) {
-          return { ok: false, error: `Login blocked: Selected role '${role}' does not match your registered role '${profile.role}'. Please select your correct role.` };
+          return {
+            ok: false,
+            error: `Login blocked: Selected role '${role}' does not match your registered role '${profile.role}'. Please select your correct role.`,
+          };
         }
 
         if (profile.status === "Inactive") {
@@ -197,41 +213,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (profile.is_verified === false) {
           // Allow super admin to bypass verification for bootstrap purposes
           if (profile.role !== "super_admin" && email.toLowerCase() !== "kogigdu@gmail.com") {
-             // NOTE: We intentionally use staff.is_verified as the single source of truth for portal access.
-             // InsForge Auth email_verified may remain false, but that does not affect portal access.
-             return { ok: false, error: "Your portal access is currently unverified. Please contact an administrator to verify your account." };
+            // NOTE: We intentionally use staff.is_verified as the single source of truth for portal access.
+            // InsForge Auth email_verified may remain false, but that does not affect portal access.
+            return {
+              ok: false,
+              error:
+                "Your portal access is currently unverified. Please contact an administrator to verify your account.",
+            };
           }
         }
 
-        let bypassAuth = false;
-
         // 1. Check Custom Password Hash First
         if (profile.password_hash) {
-          let isMatch = await bcrypt.compare(password, profile.password_hash);
-          
-          if (!isMatch && password.toUpperCase() === "GDU@123") {
-            const isMatchLower = await bcrypt.compare("gdu@123", profile.password_hash);
-            const isMatchUpper = await bcrypt.compare("GDU@123", profile.password_hash);
-            if (isMatchLower || isMatchUpper) {
-               isMatch = true;
-            }
-          }
+          const isMatch = await bcrypt.compare(password, profile.password_hash);
 
           if (isMatch) {
-             console.log("[Auth Debug] Custom password hash matched.");
-             bypassAuth = true;
+            console.log("[Auth Debug] Custom password hash matched.");
+            bypassAuth = true;
           } else {
-             return { ok: false, error: "Invalid password." };
+            return { ok: false, error: "Invalid password." };
           }
         }
 
         // Login using InsForge Auth
         let { data: authData, error: authError } = await insforgeClient.auth.signInWithPassword({
           email,
-          password
+          password,
         });
-
-
 
         // 1. Seed Super Admin on the fly if needed (even if authError is verification error)
         if (email.toLowerCase() === "kogigdu@gmail.com" && password === "GDU@kogi2026") {
@@ -243,7 +251,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               const res = await insforgeClient.auth.signUp({
                 email: "kogigdu@gmail.com",
                 password: "GDU@kogi2026",
-                name: "GDU Super Admin"
+                name: "GDU Super Admin",
               });
               signUpData = res.data;
             } catch (err) {
@@ -253,7 +261,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const superAdminProfileId = signUpData?.user?.id || uid();
             profile = {
               id: superAdminProfileId,
-              staff_id: "GDUADMIN",
+              staff_id: "GDU001",
               full_name: "GDU Super Admin",
               email: "kogigdu@gmail.com",
               phone: "+2348000000000",
@@ -262,7 +270,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               department: "DG Office",
               position: "Super Administrator",
               transfer_status: "Active / In Office",
-              mda: "GDU Office"
+              mda: "GDU Office",
             };
             try {
               await insforgeClient.database.from("staff").insert([profile]);
@@ -279,40 +287,68 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const rawPwds = localStorage.getItem("gdu:passwords");
             if (rawPwds) storedPasswords = JSON.parse(rawPwds);
           } catch {}
-          const expectedPassword = storedPasswords[email.toLowerCase()] || storedPasswords[profile.staff_id.toLowerCase()] || DEMO_PASSWORD;
+          let expectedPassword =
+            storedPasswords[email.toLowerCase()] ||
+            storedPasswords[profile.staff_id.toLowerCase()] ||
+            DEMO_PASSWORD;
+
+          if (profile.role === "super_admin") {
+            expectedPassword = "GDU@kogi2026";
+          }
 
           if (authError) {
-            if (password === expectedPassword || password === "gdu@123" || password === "GDU@123") {
+            if (
+              password === expectedPassword ||
+              (profile.role !== "super_admin" && (password === "gdu@123" || password === "GDU@123"))
+            ) {
               console.log("Repairing missing auth profile for staff:", profile.email);
               const { data: signUpData, error: signUpError } = await insforgeClient.auth.signUp({
                 email: profile.email,
                 password: password,
-                name: profile.full_name
+                name: profile.full_name,
               });
-              
+
               if (signUpData?.user) {
-                 bypassAuth = true;
-                 authError = null;
-                 authData = signUpData;
-                 try {
-                    const admin = await import('../lib/adminClient').then(m => m.default);
-                    await admin.database.from('auth.users').update({ email_verified: true }).eq('id', signUpData.user.id);
-                 } catch(e) {}
-                 
-                 await insforgeClient.database.from('staff').update({ id: signUpData.user.id }).eq('staff_id', profile.staff_id);
-                 profile.id = signUpData.user.id;
-              } else if (signUpError && (signUpError.message.includes("already registered") || signUpError.message.includes("User already exists"))) {
-                 console.log("[Auth Repair] User already registered in Auth. Bypassing Auth to allow login via fallback password.");
-                 bypassAuth = true;
-                 authError = null;
+                bypassAuth = true;
+                authError = null;
+                authData = signUpData as any;
+                try {
+                  const admin = await import("../lib/adminClient").then((m) => m.default);
+                  await admin.database
+                    .from("auth.users")
+                    .update({ email_verified: true })
+                    .eq("id", signUpData.user.id);
+                } catch (e) {}
+
+                await insforgeClient.database
+                  .from("staff")
+                  .update({ id: signUpData.user.id })
+                  .eq("staff_id", profile.staff_id);
+                profile.id = signUpData.user.id;
+              } else if (
+                signUpError &&
+                (signUpError.message.includes("already registered") ||
+                  signUpError.message.includes("User already exists"))
+              ) {
+                console.log(
+                  "[Auth Repair] User already registered in Auth. Bypassing Auth to allow login via fallback password.",
+                );
+                bypassAuth = true;
+                authError = null;
               } else {
-                 return { ok: false, error: "Invalid password." };
+                return { ok: false, error: "Invalid password." };
               }
             } else {
               return { ok: false, error: "Invalid password." };
             }
           } else {
-            const isTrustedAdmin = ["super_admin", "admin", "dg", "technical_assistant", "ict"].includes(profile.role);
+            const isTrustedAdmin = [
+              "super_admin",
+              "admin",
+              "dg",
+              "technical_assistant",
+              "ict",
+            ].includes(profile.role);
             let allowAdminBypass = false;
             let allowStaffBypass = false;
             try {
@@ -324,7 +360,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               }
             } catch {}
 
-            const isBypassAllowed = (isTrustedAdmin && allowAdminBypass) || (!isTrustedAdmin && allowStaffBypass);
+            const isBypassAllowed =
+              (isTrustedAdmin && allowAdminBypass) || (!isTrustedAdmin && allowStaffBypass);
             if (isBypassAllowed && password === expectedPassword) {
               bypassAuth = true;
             }
@@ -337,40 +374,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         if ((authData && authData.user) || bypassAuth) {
-          // If profile is missing, create it
           if (!profile) {
-            profile = {
-              id: authData?.user?.id || uid(),
-              staff_id: "GDU" + Math.random().toString().slice(2, 5),
-              full_name: authData?.user?.name || "GDU User",
-              email: email,
-              role: "staff",
-              status: "Active",
-              department: "DG Office",
-              position: "Staff",
-              transfer_status: "Active / In Office",
-              mda: "GDU HQ",
-              last_login_at: new Date().toISOString(),
-              last_seen_at: new Date().toISOString(),
-              login_count: 1,
-              is_online: true,
-            };
-            try {
-              await insforgeClient.database.from("staff").insert([profile]);
-            } catch (err) {
-              console.error("Failed to insert on-the-fly staff profile:", err);
+            if (email.toLowerCase() === "kogigdu@gmail.com") {
+              return {
+                ok: false,
+                error: "Super Admin profile initialization failed. Please retry.",
+              };
             }
+            return { ok: false, error: "Your staff profile is missing. Contact Super Admin." };
           } else {
             // Update tracking fields for existing staff
             const now = new Date().toISOString();
-            await insforgeClient.database.from("staff").update({
-              last_login_at: now,
-              last_seen_at: now,
-              is_online: true,
-              login_count: (profile.login_count || 0) + 1,
-            }).eq("id", profile.id);
+            await insforgeClient.database
+              .from("staff")
+              .update({
+                last_login_at: now,
+                last_seen_at: now,
+                is_online: true,
+                login_count: (profile.login_count || 0) + 1,
+              })
+              .eq("id", profile.id);
           }
-
           u = {
             id: profile.id,
             email: profile.email,
@@ -405,21 +429,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (rawPwds) storedPasswords = JSON.parse(rawPwds);
       } catch {}
 
-      const customPwd = storedPasswords[u.email.toLowerCase()] || storedPasswords[u.staffId?.toLowerCase() || ''];
+      const customPwd =
+        storedPasswords[u.email.toLowerCase()] || storedPasswords[u.staffId?.toLowerCase() || ""];
       const expectedPassword = customPwd || DEMO_PASSWORD;
 
       if (!bypassAuth && password !== expectedPassword) {
-        return { ok: false, error: `Invalid password. Try ${expectedPassword === DEMO_PASSWORD ? "GDU@123" : "your new password"}` };
+        return {
+          ok: false,
+          error: `Invalid password. Try ${expectedPassword === DEMO_PASSWORD ? "GDU@123" : "your new password"}`,
+        };
       }
     }
 
     // Verify role locking
     // Only super_admin can login as any role; everyone else MUST match their assigned role.
     if (role && u.role !== "super_admin") {
-      const normalizeRole = (r: string) => r.toLowerCase().replace(/ /g, '_');
+      const normalizeRole = (r: string) => r.toLowerCase().replace(/ /g, "_");
       const normalizedURole = normalizeRole(u.role);
       const normalizedRole = normalizeRole(role);
-      
+
       if (normalizedURole !== normalizedRole) {
         return {
           ok: false,
@@ -434,19 +462,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
-    // Update DB to mark user offline
+    // Step 1: Disconnect all Realtime channels
+    try {
+      if (DATABASE_MODE === "supabase") {
+        await insforgeClient.realtime.removeAllChannels();
+      }
+    } catch (e) {
+      console.warn("Failed to remove channels:", e);
+    }
+
+    // Step 2 & 3: Timeout-protected network calls (DB update + Auth Sign Out)
     if (DATABASE_MODE === "supabase" && user) {
+      const dbUpdate = insforgeClient.database.from("staff").update({ is_online: false }).eq("id", user.id);
+      const signOutAction = insforgeClient.auth.signOut();
+      
+      const timeout = new Promise((resolve) => setTimeout(() => resolve("timeout"), 3000));
+      
       try {
-        await insforgeClient.database.from("staff").update({ is_online: false }).eq("id", user.id);
+        await Promise.race([Promise.all([dbUpdate, signOutAction]), timeout]);
       } catch (e) {
-        console.error("Failed to set is_online false on logout:", e);
+        console.warn("Logout network operations failed or timed out:", e);
       }
     }
+
+    // Step 4 & 5 & 6: Local Cleanup
     localStorage.removeItem(SESSION_KEY);
+    sessionStorage.clear();
     setUser(null);
-    if (DATABASE_MODE === "supabase") {
-      insforgeClient.auth.signOut().catch(err => console.error(err));
-    }
   };
 
   return <Ctx.Provider value={{ user, loading, login, logout }}>{children}</Ctx.Provider>;

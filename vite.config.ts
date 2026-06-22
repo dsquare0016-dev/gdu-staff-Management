@@ -11,8 +11,11 @@ const fixNitroVite8Plugin = {
     if (envConfig && envConfig.build) {
       if (name === "nitro") {
         envConfig.build.rollupOptions = envConfig.build.rollupOptions || {};
-        envConfig.build.rollupOptions.input = envConfig.build.rollupOptions.input || "src/server.ts";
-        console.log(`fixNitroVite8: forced input for nitro environment in configEnvironment: ${envConfig.build.rollupOptions.input}`);
+        envConfig.build.rollupOptions.input =
+          envConfig.build.rollupOptions.input || "src/server.ts";
+        console.log(
+          `fixNitroVite8: forced input for nitro environment in configEnvironment: ${envConfig.build.rollupOptions.input}`,
+        );
       } else {
         const rolldownOptions = envConfig.build.rolldownOptions;
         if (rolldownOptions && rolldownOptions.input) {
@@ -31,8 +34,11 @@ const fixNitroVite8Plugin = {
         if (envName === "nitro") {
           if (env.config && env.config.build) {
             env.config.build.rollupOptions = env.config.build.rollupOptions || {};
-            env.config.build.rollupOptions.input = env.config.build.rollupOptions.input || "src/server.ts";
-            console.log(`fixNitroVite8: forced input for nitro resolved environment: ${env.config.build.rollupOptions.input}`);
+            env.config.build.rollupOptions.input =
+              env.config.build.rollupOptions.input || "src/server.ts";
+            console.log(
+              `fixNitroVite8: forced input for nitro resolved environment: ${env.config.build.rollupOptions.input}`,
+            );
           }
         } else {
           if (env && env.config && env.config.build) {
@@ -46,26 +52,24 @@ const fixNitroVite8Plugin = {
         }
       }
     }
-  }
+  },
 };
 
 export default defineConfig({
   plugins: [fixNitroVite8Plugin],
-  define: {
-    // Polyfill process.env so any remaining references don't crash in the browser
-    'process.env': '{}',
+  vite: {
+    define: {
+      "process.env": "{}",
+    },
   },
   tanstackStart: {
     prerender: {
-      enabled: true
+      enabled: true,
     },
     pages: [
       {
-        path: "/"
-      }
-    ]
-  }
+        path: "/",
+      },
+    ],
+  },
 });
-
-
-

@@ -1,17 +1,42 @@
 import { createFileRoute } from "@tanstack/react-router";
+import insforgeClient from "@/lib/insforgeClient";
 import { AppShell } from "@/components/AppShell";
 import { useCollection, uid } from "@/lib/store";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/lib/auth";
-import { Upload, Download, File, Eye, Trash2, ShieldAlert, Lock, Users, Globe, Search } from "lucide-react";
+import {
+  Upload,
+  Download,
+  File,
+  Eye,
+  Trash2,
+  ShieldAlert,
+  Lock,
+  Users,
+  Globe,
+  Search,
+} from "lucide-react";
 import { useState } from "react";
 import { Loader } from "@/components/Loader";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/documents")({ component: DocumentsPage });
 
@@ -22,10 +47,12 @@ function DocumentsPage() {
 
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Policy");
-  const [accessControl, setAccessControl] = useState<"Only Me" | "Selected Users" | "All Users">("All Users");
+  const [accessControl, setAccessControl] = useState<"Only Me" | "Selected Users" | "All Users">(
+    "All Users",
+  );
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
   const [searchStaff, setSearchStaff] = useState("");
-  const [fileData, setFileData] = useState<{ content: string; size: number; type: string } | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   // Modal States
   const [previewDoc, setPreviewDoc] = useState<any | null>(null);
@@ -42,24 +69,38 @@ function DocumentsPage() {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      setFileData({
-        content: reader.result as string,
-        size: file.size,
-        type: file.type,
-      });
-      if (!name) {
-        setName(file.name);
-      }
-    };
-    reader.readAsDataURL(file);
+    setSelectedFile(file);
+    if (!name) {
+      setName(file.name);
+    }
   };
 
-  const handleUpload = () => {
-    if (!name) {
+  const handleUpload = async () => {
+    if (!name || !selectedFile) {
       toast.error("Please enter a document name or choose a file");
       return;
+    }
+
+    let publicUrl = "";
+
+    if (selectedFile) {
+      const ext = selectedFile.name.split(".").pop();
+      const filePath = `documents/${uid()}.${ext}`;
+
+      const { error: uploadError } = await insforgeClient.storage
+        .from("attachments")
+        .upload(filePath, selectedFile, { upsert: true });
+
+      if (uploadError) {
+        toast.error("Failed to upload file to storage.");
+        return;
+      }
+
+      const { data } = insforgeClient.storage
+        .from("attachments")
+        .getPublicUrl(filePath);
+        
+      publicUrl = data?.publicUrl || "";
     }
 
     const newDoc = {
@@ -71,14 +112,14 @@ function DocumentsPage() {
       status: "Approved" as "Pending" | "Approved" | "Rejected",
       accessControl,
       allowedUsers: accessControl === "Selected Users" ? selectedUsers : [],
-      fileContent: fileData?.content || "",
-      fileSize: fileData?.size || 0,
-      fileType: fileData?.type || "application/octet-stream",
+      fileContent: publicUrl,
+      fileSize: selectedFile?.size || 0,
+      fileType: selectedFile?.type || "application/octet-stream",
     };
 
     setDocs([newDoc, ...docs]);
     setName("");
-    setFileData(null);
+    setSelectedFile(null);
     setSelectedUsers([]);
     setAccessControl("All Users");
     setIsUploadOpen(false);
@@ -97,12 +138,12 @@ function DocumentsPage() {
     (s) =>
       s.staffId !== user?.staffId &&
       (s.fullName.toLowerCase().includes(searchStaff.toLowerCase()) ||
-        s.staffId.toLowerCase().includes(searchStaff.toLowerCase()))
+        s.staffId.toLowerCase().includes(searchStaff.toLowerCase())),
   );
 
   const toggleSelectUser = (staffId: string) => {
     setSelectedUsers((prev) =>
-      prev.includes(staffId) ? prev.filter((id) => id !== staffId) : [...prev, staffId]
+      prev.includes(staffId) ? prev.filter((id) => id !== staffId) : [...prev, staffId],
     );
   };
 
@@ -133,7 +174,9 @@ function DocumentsPage() {
   }
 
   if (error) {
-    return (<div className="p-4 text-red-600 bg-red-100 rounded">Failed to load documents: {error}</div>);
+    return (
+      <div className="p-4 text-red-600 bg-red-100 rounded">Failed to load documents: {error}</div>
+    );
   }
 
   const formatBytes = (bytes: number) => {
@@ -149,6 +192,13 @@ function DocumentsPage() {
       toast.info("No file content attached to this document.");
       return;
     }
+    
+    // For URL-based content
+    if (doc.fileContent.startsWith("http")) {
+      window.open(doc.fileContent, '_blank');
+      return;
+    }
+
     const link = document.createElement("a");
     link.href = doc.fileContent;
     link.download = doc.name;
@@ -161,9 +211,13 @@ function DocumentsPage() {
     <AppShell title="Documents & Shared Resources">
       <div className="flex justify-between items-center gap-4 mb-6">
         <p className="text-sm text-muted-foreground">
-          Upload and share documents, guides, circulars, and certificates with selected staff members or the entire portal securely.
+          Upload and share documents, guides, circulars, and certificates with selected staff
+          members or the entire portal securely.
         </p>
-        <Button onClick={() => setIsUploadOpen(true)} className="bg-navy text-navy-foreground hover:bg-navy/90">
+        <Button
+          onClick={() => setIsUploadOpen(true)}
+          className="bg-navy text-navy-foreground hover:bg-navy/90"
+        >
           <Upload className="size-4 mr-2" /> Upload Document
         </Button>
       </div>
@@ -202,11 +256,16 @@ function DocumentsPage() {
                       </div>
                     </td>
                     <td className="p-4">
-                      <Badge variant="outline" className="bg-navy/5 border-navy/20 text-navy font-normal">
+                      <Badge
+                        variant="outline"
+                        className="bg-navy/5 border-navy/20 text-navy font-normal"
+                      >
                         {d.category}
                       </Badge>
                     </td>
-                    <td className="p-4 text-muted-foreground">{d.owner === "You" ? user?.name : d.owner}</td>
+                    <td className="p-4 text-muted-foreground">
+                      {d.owner === "You" ? user?.name : d.owner}
+                    </td>
                     <td className="p-4">
                       <div className="flex items-center gap-1.5 text-xs">
                         {d.accessControl === "Only Me" && (
@@ -216,7 +275,8 @@ function DocumentsPage() {
                         )}
                         {d.accessControl === "Selected Users" && (
                           <span className="flex items-center gap-1 text-amber-700 bg-amber-50 dark:bg-amber-950/20 px-2 py-0.5 rounded-full font-medium">
-                            <Users className="size-3" /> Shared ({d.allowedUsers?.length || 0} users)
+                            <Users className="size-3" /> Shared ({d.allowedUsers?.length || 0}{" "}
+                            users)
                           </span>
                         )}
                         {d.accessControl === "All Users" && (
@@ -226,17 +286,34 @@ function DocumentsPage() {
                         )}
                       </div>
                     </td>
-                    <td className="p-4 text-muted-foreground">{d.fileSize ? formatBytes(d.fileSize) : "N/A"}</td>
+                    <td className="p-4 text-muted-foreground">
+                      {d.fileSize ? formatBytes(d.fileSize) : "N/A"}
+                    </td>
                     <td className="p-4 text-right">
                       <div className="flex justify-end gap-1.5">
-                        <Button variant="ghost" size="icon" onClick={() => setPreviewDoc(d)} title="Preview">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setPreviewDoc(d)}
+                          title="Preview"
+                        >
                           <Eye className="size-4 text-muted-foreground hover:text-foreground" />
                         </Button>
-                        <Button variant="ghost" size="icon" onClick={() => handleDownload(d)} title="Download">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleDownload(d)}
+                          title="Download"
+                        >
                           <Download className="size-4 text-navy hover:text-navy/80" />
                         </Button>
                         {(d.owner === "You" || d.owner === user?.name) && (
-                          <Button variant="ghost" size="icon" onClick={() => handleDelete(d.id)} title="Delete">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDelete(d.id)}
+                            title="Delete"
+                          >
                             <Trash2 className="size-4 text-rose-500 hover:text-rose-600" />
                           </Button>
                         )}
@@ -258,32 +335,55 @@ function DocumentsPage() {
           </DialogHeader>
           <div className="space-y-4 my-2">
             <div>
-              <label className="block text-xs font-semibold text-muted-foreground uppercase mb-1">Select File (Max 5MB)</label>
-              <Input type="file" onChange={handleFileChange} accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.txt" className="cursor-pointer" />
+              <label className="block text-xs font-semibold text-muted-foreground uppercase mb-1">
+                Select File (Max 5MB)
+              </label>
+              <Input
+                type="file"
+                onChange={handleFileChange}
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.txt"
+                className="cursor-pointer"
+              />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-muted-foreground uppercase mb-1">Document Display Name</label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Kogi Workforce Standard.pdf" />
+              <label className="block text-xs font-semibold text-muted-foreground uppercase mb-1">
+                Document Display Name
+              </label>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Kogi Workforce Standard.pdf"
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-muted-foreground uppercase mb-1">Category</label>
+                <label className="block text-xs font-semibold text-muted-foreground uppercase mb-1">
+                  Category
+                </label>
                 <Select value={category} onValueChange={setCategory}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     {["Policy", "Reports", "Staff", "Certificates"].map((c) => (
-                      <SelectItem key={c} value={c}>{c}</SelectItem>
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-muted-foreground uppercase mb-1">Access Sharing</label>
+                <label className="block text-xs font-semibold text-muted-foreground uppercase mb-1">
+                  Access Sharing
+                </label>
                 <Select value={accessControl} onValueChange={(v: any) => setAccessControl(v)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="All Users">Public (All Staff)</SelectItem>
                     <SelectItem value="Selected Users">Shared (Selected Users)</SelectItem>
@@ -297,7 +397,9 @@ function DocumentsPage() {
             {accessControl === "Selected Users" && (
               <Card className="p-3 border space-y-2 bg-muted/20">
                 <div className="flex justify-between items-center gap-2">
-                  <span className="text-xs font-bold text-muted-foreground uppercase">Share With Staff</span>
+                  <span className="text-xs font-bold text-muted-foreground uppercase">
+                    Share With Staff
+                  </span>
                   <div className="relative w-40">
                     <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3 text-muted-foreground" />
                     <Input
@@ -310,17 +412,26 @@ function DocumentsPage() {
                 </div>
                 <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1 border rounded p-2 bg-background scrollbar-thin">
                   {filteredStaff.length === 0 ? (
-                    <div className="text-[11px] text-muted-foreground text-center py-4">No other staff members found.</div>
+                    <div className="text-[11px] text-muted-foreground text-center py-4">
+                      No other staff members found.
+                    </div>
                   ) : (
                     filteredStaff.map((s) => (
-                      <div key={s.staffId} className="flex items-center gap-2 hover:bg-muted/50 p-1.5 rounded transition">
+                      <div
+                        key={s.staffId}
+                        className="flex items-center gap-2 hover:bg-muted/50 p-1.5 rounded transition"
+                      >
                         <Checkbox
                           id={`share-staff-${s.staffId}`}
                           checked={selectedUsers.includes(s.staffId)}
                           onCheckedChange={() => toggleSelectUser(s.staffId)}
                         />
-                        <label htmlFor={`share-staff-${s.staffId}`} className="text-xs leading-none font-medium text-foreground cursor-pointer flex-1">
-                          {s.fullName} <span className="text-muted-foreground text-[10px]">({s.staffId})</span>
+                        <label
+                          htmlFor={`share-staff-${s.staffId}`}
+                          className="text-xs leading-none font-medium text-foreground cursor-pointer flex-1"
+                        >
+                          {s.fullName}{" "}
+                          <span className="text-muted-foreground text-[10px]">({s.staffId})</span>
                         </label>
                       </div>
                     ))
@@ -333,8 +444,13 @@ function DocumentsPage() {
             )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsUploadOpen(false)}>Cancel</Button>
-            <Button onClick={handleUpload} className="bg-navy text-navy-foreground hover:bg-navy/90">
+            <Button variant="outline" onClick={() => setIsUploadOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleUpload}
+              className="bg-navy text-navy-foreground hover:bg-navy/90"
+            >
               Complete Upload
             </Button>
           </DialogFooter>
@@ -350,11 +466,19 @@ function DocumentsPage() {
           <div className="my-4 border rounded-lg bg-slate-50 dark:bg-slate-900 p-4 min-h-[300px] max-h-[500px] overflow-auto flex flex-col items-center justify-center">
             {previewDoc?.fileContent ? (
               previewDoc.fileType.startsWith("image/") ? (
-                <img src={previewDoc.fileContent} alt={previewDoc.name} className="max-w-full max-h-[400px] object-contain rounded shadow" />
+                <img
+                  src={previewDoc.fileContent}
+                  alt={previewDoc.name}
+                  className="max-w-full max-h-[400px] object-contain rounded shadow"
+                />
               ) : previewDoc.fileType.startsWith("text/") || previewDoc.name.endsWith(".txt") ? (
-                <pre className="w-full text-left font-mono text-xs whitespace-pre-wrap leading-relaxed text-foreground bg-background p-4 rounded border">
-                  {atob(previewDoc.fileContent.split(",")[1] || "")}
-                </pre>
+                previewDoc.fileContent.startsWith("http") ? (
+                  <iframe src={previewDoc.fileContent} className="w-full h-full min-h-[400px] border-0" />
+                ) : (
+                  <pre className="w-full text-left font-mono text-xs whitespace-pre-wrap leading-relaxed text-foreground bg-background p-4 rounded border">
+                    {atob(previewDoc.fileContent.split(",")[1] || "")}
+                  </pre>
+                )
               ) : (
                 <div className="text-center p-6 space-y-4">
                   <div className="size-16 rounded-2xl bg-navy/10 flex items-center justify-center mx-auto text-navy">
@@ -367,7 +491,8 @@ function DocumentsPage() {
                     </p>
                   </div>
                   <p className="text-xs text-amber-600 bg-amber-50 dark:bg-amber-950/20 px-3 py-1.5 rounded-lg flex items-center gap-1.5 justify-center max-w-sm mx-auto">
-                    <ShieldAlert className="size-4 shrink-0" /> Inline preview not available for this file type.
+                    <ShieldAlert className="size-4 shrink-0" /> Inline preview not available for
+                    this file type.
                   </p>
                 </div>
               )
@@ -378,8 +503,13 @@ function DocumentsPage() {
             )}
           </div>
           <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setPreviewDoc(null)}>Close</Button>
-            <Button onClick={() => handleDownload(previewDoc)} className="bg-navy text-navy-foreground hover:bg-navy/90">
+            <Button variant="outline" onClick={() => setPreviewDoc(null)}>
+              Close
+            </Button>
+            <Button
+              onClick={() => handleDownload(previewDoc)}
+              className="bg-navy text-navy-foreground hover:bg-navy/90"
+            >
               <Download className="size-4 mr-2" /> Download File
             </Button>
           </DialogFooter>
@@ -388,4 +518,3 @@ function DocumentsPage() {
     </AppShell>
   );
 }
-

@@ -141,13 +141,15 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 -- 10. Chat Messages Table
 CREATE TABLE IF NOT EXISTS chat_messages (
   id TEXT PRIMARY KEY,
-  from_staff_id TEXT NOT NULL,
-  to_staff_id TEXT NOT NULL,
-  body TEXT NOT NULL,
+  conversation_id TEXT,
+  sender_id TEXT NOT NULL,
+  receiver_id TEXT NOT NULL,
+  content TEXT NOT NULL,
+  message_type TEXT DEFAULT 'text',
+  delivery_status TEXT DEFAULT 'sent',
+  read_at TEXT,
   created_at TEXT NOT NULL,
-  attachment_url TEXT,
-  attachment_name TEXT,
-  attachment_type TEXT
+  updated_at TEXT
 );
 
 -- 11. Payment History Table
@@ -158,6 +160,41 @@ CREATE TABLE IF NOT EXISTS payment_history (
   amount NUMERIC NOT NULL,
   status TEXT NOT NULL,
   action_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+-- 12. App Settings Table
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value JSONB,
+  updated_at TIMESTAMP,
+  updated_by TEXT
+);
+
+-- 13. Chat Groups Table
+CREATE TABLE IF NOT EXISTS chat_groups (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+-- 14. Chat Group Members Table
+CREATE TABLE IF NOT EXISTS chat_group_members (
+  id TEXT PRIMARY KEY,
+  group_id TEXT NOT NULL REFERENCES chat_groups(id) ON DELETE CASCADE,
+  staff_id TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'member',
+  joined_at TEXT NOT NULL
+);
+
+-- 15. System Alerts Table
+CREATE TABLE IF NOT EXISTS system_alerts (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  type TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
 

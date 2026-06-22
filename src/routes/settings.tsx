@@ -10,11 +10,24 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useBranding, fileToDataUrl, type Branding } from "@/lib/branding";
 import { useAuth } from "@/lib/auth";
-import { useCollection } from "@/lib/store";
+import { useCollection, useAppSettings } from "@/lib/store";
 import {
-  Upload, RotateCcw, Mail, Image as ImageIcon, Palette, ShieldCheck,
-  Download, Database, Save, Wrench, AlertTriangle, Eye, ShieldAlert,
-  Bell, FileSpreadsheet, FileJson
+  Upload,
+  RotateCcw,
+  Mail,
+  Image as ImageIcon,
+  Palette,
+  ShieldCheck,
+  Download,
+  Database,
+  Save,
+  Wrench,
+  AlertTriangle,
+  Eye,
+  ShieldAlert,
+  Bell,
+  FileSpreadsheet,
+  FileJson,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useState, useRef, useEffect } from "react";
@@ -29,13 +42,14 @@ interface UploaderProps {
   recommended: string;
 }
 
-function LogoUploader({
-  label, description, currentUrl, onChange, recommended,
-}: UploaderProps) {
+function LogoUploader({ label, description, currentUrl, onChange, recommended }: UploaderProps) {
   const ref = useRef<HTMLInputElement>(null);
   const handle = async (f?: File | null) => {
     if (!f) return;
-    if (f.size > 5 * 1024 * 1024) { toast.error("Image must be under 5 MB"); return; }
+    if (f.size > 5 * 1024 * 1024) {
+      toast.error("Image must be under 5 MB");
+      return;
+    }
     const url = await fileToDataUrl(f);
     onChange(url);
     toast.success(`${label} updated`);
@@ -43,14 +57,25 @@ function LogoUploader({
   return (
     <div className="rounded-xl border bg-card p-4 flex flex-col items-center text-center">
       <div className="size-24 rounded-full bg-white ring-2 ring-gold/60 p-2 shadow-md flex items-center justify-center overflow-hidden">
-        {currentUrl ? <img src={currentUrl} alt={label} className="size-full object-contain" /> : <ImageIcon className="size-8 text-muted-foreground" />}
+        {currentUrl ? (
+          <img src={currentUrl} alt={label} className="size-full object-contain" />
+        ) : (
+          <ImageIcon className="size-8 text-muted-foreground" />
+        )}
       </div>
       <div className="mt-3 font-semibold text-sm">{label}</div>
       <div className="text-[11px] text-muted-foreground mt-0.5">{description}</div>
       <div className="text-[10px] text-muted-foreground mt-0.5">Recommended: {recommended}</div>
-      <input ref={ref} type="file" accept="image/png,image/jpeg,image/svg+xml,image/x-icon" className="hidden" onChange={(e) => handle(e.target.files?.[0])} />
+      <input
+        ref={ref}
+        type="file"
+        accept="image/png,image/jpeg,image/svg+xml,image/x-icon"
+        className="hidden"
+        onChange={(e) => handle(e.target.files?.[0])}
+      />
       <Button size="sm" variant="outline" className="mt-3" onClick={() => ref.current?.click()}>
-        <Upload className="size-3.5 mr-1.5" />Upload
+        <Upload className="size-3.5 mr-1.5" />
+        Upload
       </Button>
     </div>
   );
@@ -94,56 +119,40 @@ function SettingsPage() {
   };
 
   // Notification Preferences
-  const [notifyPrefs, setNotifyPrefs] = useState(() => {
-    try {
-      const raw = localStorage.getItem("gdu:notification_prefs");
-      if (raw) return JSON.parse(raw);
-    } catch {}
-    return { emailNotifications: true, securityAlerts: true };
+  const [notifyPrefs, setNotifyPrefs] = useAppSettings("notification_prefs", {
+    emailNotifications: true,
+    securityAlerts: true,
   });
 
   const handleSaveNotifyPrefs = () => {
-    localStorage.setItem("gdu:notification_prefs", JSON.stringify(notifyPrefs));
+    setNotifyPrefs(notifyPrefs);
     toast.success("Notification preferences saved successfully!");
   };
 
   // Security policies settings
-  const [securityPolicies, setSecurityPolicies] = useState(() => {
-    try {
-      const raw = localStorage.getItem("gdu:security_policies");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        return {
-          minPasswordLength: 8,
-          passwordExpiryDays: 90,
-          require2FA: false,
-          allowUnverifiedAdminLogin: false,
-          allowUnverifiedStaffLogin: false,
-          ...parsed
-        };
-      }
-    } catch {}
-    return { minPasswordLength: 8, passwordExpiryDays: 90, require2FA: false, allowUnverifiedAdminLogin: false, allowUnverifiedStaffLogin: false };
+  const [securityPolicies, setSecurityPolicies] = useAppSettings("security_policies", {
+    minPasswordLength: 8,
+    passwordExpiryDays: 90,
+    require2FA: false,
+    allowUnverifiedAdminLogin: false,
+    allowUnverifiedStaffLogin: false,
   });
 
   const handleUpdatePolicies = () => {
-    localStorage.setItem("gdu:security_policies", JSON.stringify(securityPolicies));
+    setSecurityPolicies(securityPolicies);
     toast.success("Security policies updated successfully!");
   };
 
   // Maintenance mode
-  const [maintenanceMode, setMaintenanceMode] = useState(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("gdu:maintenance_mode") === "true";
-    }
-    return false;
-  });
+  const [maintenanceMode, setMaintenanceMode] = useAppSettings("maintenance_mode", false);
 
-  const handleToggleMaintenance = (checked: boolean) => {
+  const handleToggleMaintenance = async (checked: boolean) => {
     setMaintenanceMode(checked);
-    localStorage.setItem("gdu:maintenance_mode", String(checked));
+    localStorage.setItem("gdu:maintenance_mode", String(checked)); // keep local mirror for immediate bootup block
     window.dispatchEvent(new Event("storage"));
-    toast.success(`Maintenance mode is now ${checked ? "ENABLED" : "DISABLED"}`);
+    toast.success(
+      `Maintenance mode is now securely ${checked ? "ENABLED" : "DISABLED"} in database`,
+    );
   };
 
   // Export Checkboxes States
@@ -184,8 +193,12 @@ function SettingsPage() {
         record["Grade Level & Step"] = `L${s.gradeLevel}S${s.step}`;
       }
       if (staffDocs) {
-        record["Passport Attachment size"] = s.passport ? `${Math.round(s.passport.length / 1024)} KB` : "None";
-        record["Signature Attachment size"] = s.signature ? `${Math.round(s.signature.length / 1024)} KB` : "None";
+        record["Passport Attachment size"] = s.passport
+          ? `${Math.round(s.passport.length / 1024)} KB`
+          : "None";
+        record["Signature Attachment size"] = s.signature
+          ? `${Math.round(s.signature.length / 1024)} KB`
+          : "None";
       }
       return record;
     });
@@ -204,8 +217,8 @@ function SettingsPage() {
       const csvStr = [
         headers.join(","),
         ...dataToExport.map((row) =>
-          headers.map((h) => `"${String(row[h] || "").replace(/"/g, '""')}"`).join(",")
-        )
+          headers.map((h) => `"${String(row[h] || "").replace(/"/g, '""')}"`).join(","),
+        ),
       ].join("\n");
       const blob = new Blob([csvStr], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
@@ -223,7 +236,7 @@ function SettingsPage() {
       const record: any = {
         "Staff ID": a.staffId,
         "Staff Name": a.staffName,
-        "Month": a.month,
+        Month: a.month,
       };
       if (finPayroll) {
         record["Salary Type"] = "Monthly Allowance";
@@ -251,8 +264,8 @@ function SettingsPage() {
     const csvStr = [
       headers.join(","),
       ...dataToExport.map((row) =>
-        headers.map((h) => `"${String(row[h] || "").replace(/"/g, '""')}"`).join(",")
-      )
+        headers.map((h) => `"${String(row[h] || "").replace(/"/g, '""')}"`).join(","),
+      ),
     ].join("\n");
     const blob = new Blob([csvStr], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -298,7 +311,7 @@ function SettingsPage() {
 
         const link = document.createElement("a");
         link.href = "data:application/octet-stream;base64," + base64Data;
-        link.download = `gdu_portal_backup_${new Date().toISOString().slice(0,10)}.sql.gz`;
+        link.download = `gdu_portal_backup_${new Date().toISOString().slice(0, 10)}.sql.gz`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -316,45 +329,86 @@ function SettingsPage() {
       <Tabs defaultValue="profile">
         <TabsList className="mb-6 flex-wrap h-auto gap-1">
           <TabsTrigger value="profile">My Profile</TabsTrigger>
-          <TabsTrigger value="notifications"><Bell className="size-4 mr-1.5" />Preferences</TabsTrigger>
+          <TabsTrigger value="notifications">
+            <Bell className="size-4 mr-1.5" />
+            Preferences
+          </TabsTrigger>
           {canManageSystem && (
             <>
-              <TabsTrigger value="branding"><Palette className="size-4 mr-1.5" />Logos & Branding</TabsTrigger>
-              <TabsTrigger value="security"><ShieldCheck className="size-4 mr-1.5" />Security & Policies</TabsTrigger>
+              <TabsTrigger value="branding">
+                <Palette className="size-4 mr-1.5" />
+                Logos & Branding
+              </TabsTrigger>
+              <TabsTrigger value="security">
+                <ShieldCheck className="size-4 mr-1.5" />
+                Security & Policies
+              </TabsTrigger>
             </>
           )}
           {canExportData && (
-            <TabsTrigger value="export"><Database className="size-4 mr-1.5" />Export System Data</TabsTrigger>
+            <TabsTrigger value="export">
+              <Database className="size-4 mr-1.5" />
+              Export System Data
+            </TabsTrigger>
           )}
         </TabsList>
 
         {/* PROFILE TAB */}
         <TabsContent value="profile">
           <Card className="p-6 max-w-xl border">
-            <h3 className="font-bold text-lg mb-1 text-foreground font-display">Personal Profile Details</h3>
-            <p className="text-xs text-muted-foreground mb-4">Update contact details and account credentials</p>
+            <h3 className="font-bold text-lg mb-1 text-foreground font-display">
+              Personal Profile Details
+            </h3>
+            <p className="text-xs text-muted-foreground mb-4">
+              Update contact details and account credentials
+            </p>
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label className="text-xs font-semibold uppercase text-muted-foreground">Staff ID</Label>
-                  <Input value={user?.staffId} disabled className="bg-muted text-muted-foreground mt-1" />
+                  <Label className="text-xs font-semibold uppercase text-muted-foreground">
+                    Staff ID
+                  </Label>
+                  <Input
+                    value={user?.staffId}
+                    disabled
+                    className="bg-muted text-muted-foreground mt-1"
+                  />
                 </div>
                 <div>
-                  <Label className="text-xs font-semibold uppercase text-muted-foreground">Assigned Role</Label>
-                  <Input value={user?.role} disabled className="bg-muted text-muted-foreground mt-1" />
+                  <Label className="text-xs font-semibold uppercase text-muted-foreground">
+                    Assigned Role
+                  </Label>
+                  <Input
+                    value={user?.role}
+                    disabled
+                    className="bg-muted text-muted-foreground mt-1"
+                  />
                 </div>
               </div>
               <div>
-                <Label className="text-xs font-semibold uppercase text-muted-foreground">Full Name</Label>
-                <Input value={user?.name} disabled className="bg-muted text-muted-foreground mt-1" />
+                <Label className="text-xs font-semibold uppercase text-muted-foreground">
+                  Full Name
+                </Label>
+                <Input
+                  value={user?.name}
+                  disabled
+                  className="bg-muted text-muted-foreground mt-1"
+                />
               </div>
               <div>
-                <Label className="text-xs font-semibold uppercase text-muted-foreground">Email Address</Label>
-                <Input value={user?.email} disabled className="bg-muted text-muted-foreground mt-1" />
+                <Label className="text-xs font-semibold uppercase text-muted-foreground">
+                  Email Address
+                </Label>
+                <Input
+                  value={user?.email}
+                  disabled
+                  className="bg-muted text-muted-foreground mt-1"
+                />
               </div>
               <div className="pt-2 flex justify-between items-center text-xs text-amber-700 bg-amber-50 dark:bg-amber-950/20 p-3 rounded-lg">
                 <span className="flex items-center gap-1.5">
-                  <ShieldAlert className="size-4" /> Personal employment credentials are locked. Contact HOD to make changes.
+                  <ShieldAlert className="size-4" /> Personal employment credentials are locked.
+                  Contact HOD to make changes.
                 </span>
               </div>
             </div>
@@ -364,14 +418,20 @@ function SettingsPage() {
         {/* NOTIFICATIONS PREFERENCES TAB */}
         <TabsContent value="notifications">
           <Card className="p-6 max-w-xl border">
-            <h3 className="font-bold text-lg mb-1 text-foreground font-display">Notification Preferences</h3>
-            <p className="text-xs text-muted-foreground mb-4">Choose how you wish to receive system reminders and security alerts</p>
-            
+            <h3 className="font-bold text-lg mb-1 text-foreground font-display">
+              Notification Preferences
+            </h3>
+            <p className="text-xs text-muted-foreground mb-4">
+              Choose how you wish to receive system reminders and security alerts
+            </p>
+
             <div className="space-y-4 my-2">
               <div className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/10 transition-colors">
                 <div>
                   <div className="text-sm font-semibold text-foreground">Email Notifications</div>
-                  <div className="text-xs text-muted-foreground mt-0.5">Receive announcements, reports, and portal updates</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">
+                    Receive announcements, reports, and portal updates
+                  </div>
                 </div>
                 <Switch
                   checked={notifyPrefs.emailNotifications}
@@ -382,7 +442,9 @@ function SettingsPage() {
               <div className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/10 transition-colors">
                 <div>
                   <div className="text-sm font-semibold text-foreground">Security Alerts</div>
-                  <div className="text-xs text-muted-foreground mt-0.5">Receive login logs, password update notifications, and security warnings</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">
+                    Receive login logs, password update notifications, and security warnings
+                  </div>
                 </div>
                 <Switch
                   checked={notifyPrefs.securityAlerts}
@@ -392,7 +454,10 @@ function SettingsPage() {
             </div>
 
             <div className="mt-5 pt-3 border-t flex justify-end">
-              <Button onClick={handleSaveNotifyPrefs} className="bg-navy text-navy-foreground hover:bg-navy/90 flex items-center gap-1.5">
+              <Button
+                onClick={handleSaveNotifyPrefs}
+                className="bg-navy text-navy-foreground hover:bg-navy/90 flex items-center gap-1.5"
+              >
                 <Save className="size-4" /> Save Account Changes
               </Button>
             </div>
@@ -434,35 +499,67 @@ function SettingsPage() {
 
               {/* Favicon & Logo live preview */}
               <div className="mt-6 p-4 rounded-xl bg-slate-900 text-white border border-slate-800">
-                <span className="text-[10px] uppercase font-bold text-gold tracking-widest block mb-3">emblems preview banner</span>
+                <span className="text-[10px] uppercase font-bold text-gold tracking-widest block mb-3">
+                  emblems preview banner
+                </span>
                 <div className="flex items-center justify-center gap-6 p-4">
-                  <img src={draft.nigeriaCoatUrl} className="size-16 object-contain bg-white/5 p-1 rounded-full ring-2 ring-gold/40" alt="" />
-                  <img src={draft.kogiSealUrl} className="size-24 object-contain bg-white/5 p-1 rounded-full ring-2 ring-gold/60" alt="" />
-                  <img src={draft.gduLogoUrl} className="size-16 object-contain bg-white/5 p-1 rounded-full ring-2 ring-gold/40" alt="" />
+                  <img
+                    src={draft.nigeriaCoatUrl}
+                    className="size-16 object-contain bg-white/5 p-1 rounded-full ring-2 ring-gold/40"
+                    alt=""
+                  />
+                  <img
+                    src={draft.kogiSealUrl}
+                    className="size-24 object-contain bg-white/5 p-1 rounded-full ring-2 ring-gold/60"
+                    alt=""
+                  />
+                  <img
+                    src={draft.gduLogoUrl}
+                    className="size-16 object-contain bg-white/5 p-1 rounded-full ring-2 ring-gold/40"
+                    alt=""
+                  />
                 </div>
               </div>
             </Card>
 
             {/* Portal identity configs */}
             <Card className="p-6 border">
-              <h3 className="font-bold text-lg mb-1 text-foreground font-display">Portal Identity & Color Theme</h3>
-              <p className="text-xs text-muted-foreground mb-4">Configure portal headers, footer copyright details, and main interface variables</p>
-              
+              <h3 className="font-bold text-lg mb-1 text-foreground font-display">
+                Portal Identity & Color Theme
+              </h3>
+              <p className="text-xs text-muted-foreground mb-4">
+                Configure portal headers, footer copyright details, and main interface variables
+              </p>
+
               <div className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <Label className="text-xs font-semibold uppercase text-muted-foreground">Portal Name</Label>
-                    <Input value={draft.portalName} onChange={(e) => setBrandingField({ portalName: e.target.value })} className="mt-1" />
+                    <Label className="text-xs font-semibold uppercase text-muted-foreground">
+                      Portal Name
+                    </Label>
+                    <Input
+                      value={draft.portalName}
+                      onChange={(e) => setBrandingField({ portalName: e.target.value })}
+                      className="mt-1"
+                    />
                   </div>
                   <div>
-                    <Label className="text-xs font-semibold uppercase text-muted-foreground">Tagline Header</Label>
-                    <Input value={draft.tagline} onChange={(e) => setBrandingField({ tagline: e.target.value })} className="mt-1" />
+                    <Label className="text-xs font-semibold uppercase text-muted-foreground">
+                      Tagline Header
+                    </Label>
+                    <Input
+                      value={draft.tagline}
+                      onChange={(e) => setBrandingField({ tagline: e.target.value })}
+                      className="mt-1"
+                    />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <Label className="text-xs font-semibold uppercase text-muted-foreground">Primary Portal Color</Label>
+                    <Label className="text-xs font-semibold uppercase text-muted-foreground">
+                      Primary Portal Color
+                    </Label>
                     <div className="flex items-center gap-2 mt-1">
                       <input
                         type="color"
@@ -476,11 +573,16 @@ function SettingsPage() {
                         onChange={(e) => setBrandingField({ primaryColor: e.target.value })}
                         className="font-mono text-xs uppercase"
                       />
-                      <div className="size-8 rounded border shadow-inner" style={{ backgroundColor: draft.primaryColor || "#1e3a8a" }} />
+                      <div
+                        className="size-8 rounded border shadow-inner"
+                        style={{ backgroundColor: draft.primaryColor || "#1e3a8a" }}
+                      />
                     </div>
                   </div>
                   <div>
-                    <Label className="text-xs font-semibold uppercase text-muted-foreground">Secondary Portal Color</Label>
+                    <Label className="text-xs font-semibold uppercase text-muted-foreground">
+                      Secondary Portal Color
+                    </Label>
                     <div className="flex items-center gap-2 mt-1">
                       <input
                         type="color"
@@ -494,14 +596,19 @@ function SettingsPage() {
                         onChange={(e) => setBrandingField({ secondaryColor: e.target.value })}
                         className="font-mono text-xs uppercase"
                       />
-                      <div className="size-8 rounded border shadow-inner" style={{ backgroundColor: draft.secondaryColor || "#b45309" }} />
+                      <div
+                        className="size-8 rounded border shadow-inner"
+                        style={{ backgroundColor: draft.secondaryColor || "#b45309" }}
+                      />
                     </div>
                   </div>
                 </div>
 
                 {/* Favicon uploader string */}
                 <div>
-                  <Label className="text-xs font-semibold uppercase text-muted-foreground">Favicon URL / Data String</Label>
+                  <Label className="text-xs font-semibold uppercase text-muted-foreground">
+                    Favicon URL / Data String
+                  </Label>
                   <Input
                     value={draft.faviconUrl || ""}
                     onChange={(e) => setBrandingField({ faviconUrl: e.target.value })}
@@ -511,31 +618,55 @@ function SettingsPage() {
                 </div>
 
                 <div>
-                  <Label className="text-xs font-semibold uppercase text-muted-foreground">Footer Copyright Label Text</Label>
-                  <Input value={draft.footerText} onChange={(e) => setBrandingField({ footerText: e.target.value })} className="mt-1" />
+                  <Label className="text-xs font-semibold uppercase text-muted-foreground">
+                    Footer Copyright Label Text
+                  </Label>
+                  <Input
+                    value={draft.footerText}
+                    onChange={(e) => setBrandingField({ footerText: e.target.value })}
+                    className="mt-1"
+                  />
                 </div>
               </div>
             </Card>
 
             {/* Login Customize Panel */}
             <Card className="p-6 border">
-              <h3 className="font-bold text-lg mb-1 text-foreground font-display">Login Screen Customizations</h3>
-              <p className="text-xs text-muted-foreground mb-4">Set background images, headings, and subtitles on the entry portal screen</p>
-              
+              <h3 className="font-bold text-lg mb-1 text-foreground font-display">
+                Login Screen Customizations
+              </h3>
+              <p className="text-xs text-muted-foreground mb-4">
+                Set background images, headings, and subtitles on the entry portal screen
+              </p>
+
               <div className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <Label className="text-xs font-semibold uppercase text-muted-foreground">Login Area Title</Label>
-                    <Input value={draft.loginTitle} onChange={(e) => setBrandingField({ loginTitle: e.target.value })} className="mt-1" />
+                    <Label className="text-xs font-semibold uppercase text-muted-foreground">
+                      Login Area Title
+                    </Label>
+                    <Input
+                      value={draft.loginTitle}
+                      onChange={(e) => setBrandingField({ loginTitle: e.target.value })}
+                      className="mt-1"
+                    />
                   </div>
                   <div>
-                    <Label className="text-xs font-semibold uppercase text-muted-foreground">Login Area Subtitle</Label>
-                    <Input value={draft.loginSubtitle} onChange={(e) => setBrandingField({ loginSubtitle: e.target.value })} className="mt-1" />
+                    <Label className="text-xs font-semibold uppercase text-muted-foreground">
+                      Login Area Subtitle
+                    </Label>
+                    <Input
+                      value={draft.loginSubtitle}
+                      onChange={(e) => setBrandingField({ loginSubtitle: e.target.value })}
+                      className="mt-1"
+                    />
                   </div>
                 </div>
 
                 <div>
-                  <Label className="text-xs font-semibold uppercase text-muted-foreground">Portal Background Image URL / Data String</Label>
+                  <Label className="text-xs font-semibold uppercase text-muted-foreground">
+                    Portal Background Image URL / Data String
+                  </Label>
                   <Input
                     value={draft.loginBgUrl}
                     onChange={(e) => setBrandingField({ loginBgUrl: e.target.value })}
@@ -548,10 +679,19 @@ function SettingsPage() {
 
             {/* Reset / Submit branding row */}
             <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => { reset(); toast.success("Reset branding to default setup"); }}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  reset();
+                  toast.success("Reset branding to default setup");
+                }}
+              >
                 <RotateCcw className="size-4 mr-2" /> Reset Defaults
               </Button>
-              <Button onClick={saveBranding} className="bg-navy text-navy-foreground hover:bg-navy/90">
+              <Button
+                onClick={saveBranding}
+                className="bg-navy text-navy-foreground hover:bg-navy/90"
+              >
                 Save System Branding
               </Button>
             </div>
@@ -569,38 +709,54 @@ function SettingsPage() {
                     <Wrench className="size-5 text-navy" /> Portal Maintenance Mode
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    Enabling maintenance redirects all workforce portal traffic (except Super Admin, Admin, and ICT staff) to a scheduled maintenance screen.
+                    Enabling maintenance redirects all workforce portal traffic (except Super Admin,
+                    Admin, and ICT staff) to a scheduled maintenance screen.
                   </p>
                 </div>
-                <Switch
-                  checked={maintenanceMode}
-                  onCheckedChange={handleToggleMaintenance}
-                />
+                <Switch checked={maintenanceMode} onCheckedChange={handleToggleMaintenance} />
               </div>
             </Card>
 
             {/* Security Policies Configuration */}
             <Card className="p-6 border">
-              <h3 className="font-bold text-lg mb-1 text-foreground font-display">Security Policies</h3>
-              <p className="text-xs text-muted-foreground mb-4">Set password constraints and account authorization rules</p>
-              
+              <h3 className="font-bold text-lg mb-1 text-foreground font-display">
+                Security Policies
+              </h3>
+              <p className="text-xs text-muted-foreground mb-4">
+                Set password constraints and account authorization rules
+              </p>
+
               <div className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <Label className="text-xs font-semibold uppercase text-muted-foreground">Minimum Password Length</Label>
+                    <Label className="text-xs font-semibold uppercase text-muted-foreground">
+                      Minimum Password Length
+                    </Label>
                     <Input
                       type="number"
                       value={securityPolicies.minPasswordLength}
-                      onChange={(e) => setSecurityPolicies({ ...securityPolicies, minPasswordLength: Number(e.target.value) })}
+                      onChange={(e) =>
+                        setSecurityPolicies({
+                          ...securityPolicies,
+                          minPasswordLength: Number(e.target.value),
+                        })
+                      }
                       className="mt-1"
                     />
                   </div>
                   <div>
-                    <Label className="text-xs font-semibold uppercase text-muted-foreground">Password Rotation Expiry (Days)</Label>
+                    <Label className="text-xs font-semibold uppercase text-muted-foreground">
+                      Password Rotation Expiry (Days)
+                    </Label>
                     <Input
                       type="number"
                       value={securityPolicies.passwordExpiryDays}
-                      onChange={(e) => setSecurityPolicies({ ...securityPolicies, passwordExpiryDays: Number(e.target.value) })}
+                      onChange={(e) =>
+                        setSecurityPolicies({
+                          ...securityPolicies,
+                          passwordExpiryDays: Number(e.target.value),
+                        })
+                      }
                       className="mt-1"
                     />
                   </div>
@@ -608,12 +764,18 @@ function SettingsPage() {
 
                 <div className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/10 transition-colors">
                   <div>
-                    <div className="text-sm font-semibold text-foreground">Require Multi-Factor Authentication (2FA)</div>
-                    <div className="text-xs text-muted-foreground mt-0.5">Force all staff to authenticate using a security token post login</div>
+                    <div className="text-sm font-semibold text-foreground">
+                      Require Multi-Factor Authentication (2FA)
+                    </div>
+                    <div className="text-xs text-muted-foreground mt-0.5">
+                      Force all staff to authenticate using a security token post login
+                    </div>
                   </div>
                   <Switch
                     checked={securityPolicies.require2FA}
-                    onCheckedChange={(checked) => setSecurityPolicies({ ...securityPolicies, require2FA: checked })}
+                    onCheckedChange={(checked) =>
+                      setSecurityPolicies({ ...securityPolicies, require2FA: checked })
+                    }
                   />
                 </div>
 
@@ -621,30 +783,53 @@ function SettingsPage() {
                   <>
                     <div className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/10 transition-colors">
                       <div>
-                        <div className="text-sm font-semibold text-foreground">Allow unverified admin login</div>
-                        <div className="text-xs text-muted-foreground mt-0.5">Bypass email verification for trusted administrative roles (super_admin, admin, dg, technical_assistant, ict)</div>
+                        <div className="text-sm font-semibold text-foreground">
+                          Allow unverified admin login
+                        </div>
+                        <div className="text-xs text-muted-foreground mt-0.5">
+                          Bypass email verification for trusted administrative roles (super_admin,
+                          admin, dg, technical_assistant, ict)
+                        </div>
                       </div>
                       <Switch
                         checked={securityPolicies.allowUnverifiedAdminLogin || false}
-                        onCheckedChange={(checked) => setSecurityPolicies({ ...securityPolicies, allowUnverifiedAdminLogin: checked })}
+                        onCheckedChange={(checked) =>
+                          setSecurityPolicies({
+                            ...securityPolicies,
+                            allowUnverifiedAdminLogin: checked,
+                          })
+                        }
                       />
                     </div>
 
                     <div className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/10 transition-colors">
                       <div>
-                        <div className="text-sm font-semibold text-foreground">Allow unverified staff login</div>
-                        <div className="text-xs text-muted-foreground mt-0.5">Bypass email verification for standard staff accounts (staff, accounts, adhoc)</div>
+                        <div className="text-sm font-semibold text-foreground">
+                          Allow unverified staff login
+                        </div>
+                        <div className="text-xs text-muted-foreground mt-0.5">
+                          Bypass email verification for standard staff accounts (staff, accounts,
+                          adhoc)
+                        </div>
                       </div>
                       <Switch
                         checked={securityPolicies.allowUnverifiedStaffLogin || false}
-                        onCheckedChange={(checked) => setSecurityPolicies({ ...securityPolicies, allowUnverifiedStaffLogin: checked })}
+                        onCheckedChange={(checked) =>
+                          setSecurityPolicies({
+                            ...securityPolicies,
+                            allowUnverifiedStaffLogin: checked,
+                          })
+                        }
                       />
                     </div>
                   </>
                 )}
 
                 <div className="flex justify-end mt-2">
-                  <Button onClick={handleUpdatePolicies} className="bg-navy text-navy-foreground hover:bg-navy/90">
+                  <Button
+                    onClick={handleUpdatePolicies}
+                    className="bg-navy text-navy-foreground hover:bg-navy/90"
+                  >
                     Update Policies
                   </Button>
                 </div>
@@ -658,7 +843,9 @@ function SettingsPage() {
                 <div>
                   <h4 className="font-bold text-sm">SECURITY ADMINISTRATION NOTICE</h4>
                   <p className="text-xs mt-1 leading-relaxed">
-                    Changing security policies or toggling portal maintenance affects active login sessions. Standard users will be blocked immediately upon enabling maintenance. Ensure you broadcast an announcement prior to updating rules.
+                    Changing security policies or toggling portal maintenance affects active login
+                    sessions. Standard users will be blocked immediately upon enabling maintenance.
+                    Ensure you broadcast an announcement prior to updating rules.
                   </p>
                 </div>
               </div>
@@ -676,33 +863,78 @@ function SettingsPage() {
                   <h3 className="font-bold text-lg mb-1 text-foreground font-display flex items-center gap-1.5">
                     <FileSpreadsheet className="size-5 text-emerald-600" /> Staff nominal rolls
                   </h3>
-                  <p className="text-xs text-muted-foreground mb-4">Select columns to pack and generate custom staff directory sheets.</p>
-                  
+                  <p className="text-xs text-muted-foreground mb-4">
+                    Select columns to pack and generate custom staff directory sheets.
+                  </p>
+
                   <div className="space-y-2.5 mb-6">
                     <div className="flex items-center gap-2">
-                      <Checkbox id="exp-staff-info" checked={staffInfo} onCheckedChange={(v) => setStaffInfo(!!v)} />
-                      <Label htmlFor="exp-staff-info" className="text-xs font-semibold cursor-pointer">Personal Information (Name, Phone, Email)</Label>
+                      <Checkbox
+                        id="exp-staff-info"
+                        checked={staffInfo}
+                        onCheckedChange={(v) => setStaffInfo(!!v)}
+                      />
+                      <Label
+                        htmlFor="exp-staff-info"
+                        className="text-xs font-semibold cursor-pointer"
+                      >
+                        Personal Information (Name, Phone, Email)
+                      </Label>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Checkbox id="exp-staff-empl" checked={staffEmployment} onCheckedChange={(v) => setStaffEmployment(!!v)} />
-                      <Label htmlFor="exp-staff-empl" className="text-xs font-semibold cursor-pointer">Employment Details (Dept, Position, Grade)</Label>
+                      <Checkbox
+                        id="exp-staff-empl"
+                        checked={staffEmployment}
+                        onCheckedChange={(v) => setStaffEmployment(!!v)}
+                      />
+                      <Label
+                        htmlFor="exp-staff-empl"
+                        className="text-xs font-semibold cursor-pointer"
+                      >
+                        Employment Details (Dept, Position, Grade)
+                      </Label>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Checkbox id="exp-staff-sal" checked={staffSalary} onCheckedChange={(v) => setStaffSalary(!!v)} />
-                      <Label htmlFor="exp-staff-sal" className="text-xs font-semibold cursor-pointer">Salary & Banking Information</Label>
+                      <Checkbox
+                        id="exp-staff-sal"
+                        checked={staffSalary}
+                        onCheckedChange={(v) => setStaffSalary(!!v)}
+                      />
+                      <Label
+                        htmlFor="exp-staff-sal"
+                        className="text-xs font-semibold cursor-pointer"
+                      >
+                        Salary & Banking Information
+                      </Label>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Checkbox id="exp-staff-docs" checked={staffDocs} onCheckedChange={(v) => setStaffDocs(!!v)} />
-                      <Label htmlFor="exp-staff-docs" className="text-xs font-semibold cursor-pointer">Profile Image & Signature Metadata</Label>
+                      <Checkbox
+                        id="exp-staff-docs"
+                        checked={staffDocs}
+                        onCheckedChange={(v) => setStaffDocs(!!v)}
+                      />
+                      <Label
+                        htmlFor="exp-staff-docs"
+                        className="text-xs font-semibold cursor-pointer"
+                      >
+                        Profile Image & Signature Metadata
+                      </Label>
                     </div>
                   </div>
                 </div>
 
                 <div className="flex gap-2">
-                  <Button onClick={() => handleExportStaff("csv")} className="bg-navy text-navy-foreground hover:bg-navy/90 flex-1">
+                  <Button
+                    onClick={() => handleExportStaff("csv")}
+                    className="bg-navy text-navy-foreground hover:bg-navy/90 flex-1"
+                  >
                     <FileSpreadsheet className="size-4 mr-2" /> Download Excel/CSV
                   </Button>
-                  <Button variant="outline" onClick={() => handleExportStaff("json")} className="flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    onClick={() => handleExportStaff("json")}
+                    className="flex items-center gap-1"
+                  >
                     <FileJson className="size-4 mr-1" /> JSON
                   </Button>
                 </div>
@@ -714,29 +946,58 @@ function SettingsPage() {
                   <h3 className="font-bold text-lg mb-1 text-foreground font-display flex items-center gap-1.5">
                     <FileSpreadsheet className="size-5 text-amber-600" /> Financial Reports
                   </h3>
-                  <p className="text-xs text-muted-foreground mb-4">Export payroll reviews, monthly allowances logs, and tax ledger sheets.</p>
-                  
+                  <p className="text-xs text-muted-foreground mb-4">
+                    Export payroll reviews, monthly allowances logs, and tax ledger sheets.
+                  </p>
+
                   <div className="space-y-2.5 mb-6">
                     <div className="flex items-center gap-2">
-                      <Checkbox id="exp-fin-pay" checked={finPayroll} onCheckedChange={(v) => setFinPayroll(!!v)} />
-                      <Label htmlFor="exp-fin-pay" className="text-xs font-semibold cursor-pointer">Monthly Payroll Records</Label>
+                      <Checkbox
+                        id="exp-fin-pay"
+                        checked={finPayroll}
+                        onCheckedChange={(v) => setFinPayroll(!!v)}
+                      />
+                      <Label htmlFor="exp-fin-pay" className="text-xs font-semibold cursor-pointer">
+                        Monthly Payroll Records
+                      </Label>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Checkbox id="exp-fin-all" checked={finAllowances} onCheckedChange={(v) => setFinAllowances(!!v)} />
-                      <Label htmlFor="exp-fin-all" className="text-xs font-semibold cursor-pointer">Allowances & Payout Logs</Label>
+                      <Checkbox
+                        id="exp-fin-all"
+                        checked={finAllowances}
+                        onCheckedChange={(v) => setFinAllowances(!!v)}
+                      />
+                      <Label htmlFor="exp-fin-all" className="text-xs font-semibold cursor-pointer">
+                        Allowances & Payout Logs
+                      </Label>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Checkbox id="exp-fin-ded" checked={finDeductions} onCheckedChange={(v) => setFinDeductions(!!v)} />
-                      <Label htmlFor="exp-fin-ded" className="text-xs font-semibold cursor-pointer">Deductions (Pension & Dues)</Label>
+                      <Checkbox
+                        id="exp-fin-ded"
+                        checked={finDeductions}
+                        onCheckedChange={(v) => setFinDeductions(!!v)}
+                      />
+                      <Label htmlFor="exp-fin-ded" className="text-xs font-semibold cursor-pointer">
+                        Deductions (Pension & Dues)
+                      </Label>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Checkbox id="exp-fin-tax" checked={finTaxes} onCheckedChange={(v) => setFinTaxes(!!v)} />
-                      <Label htmlFor="exp-fin-tax" className="text-xs font-semibold cursor-pointer">Estimated Taxes & Levies Ledger</Label>
+                      <Checkbox
+                        id="exp-fin-tax"
+                        checked={finTaxes}
+                        onCheckedChange={(v) => setFinTaxes(!!v)}
+                      />
+                      <Label htmlFor="exp-fin-tax" className="text-xs font-semibold cursor-pointer">
+                        Estimated Taxes & Levies Ledger
+                      </Label>
                     </div>
                   </div>
                 </div>
 
-                <Button onClick={handleExportFinance} className="bg-navy text-navy-foreground hover:bg-navy/90 w-full">
+                <Button
+                  onClick={handleExportFinance}
+                  className="bg-navy text-navy-foreground hover:bg-navy/90 w-full"
+                >
                   <FileSpreadsheet className="size-4 mr-2" /> Download Excel/CSV Summary
                 </Button>
               </Card>
@@ -750,10 +1011,15 @@ function SettingsPage() {
                     <ShieldAlert className="size-6 text-rose-600" /> CRITICAL FULL SYSTEM BACKUP
                   </h3>
                   <p className="text-xs leading-relaxed max-w-xl text-rose-700/90 dark:text-rose-200/80">
-                    Create a unified, encrypted binary archive containing all database collections (staff profiles, logbooks, tickets, chat rooms, and configuration keys). Downloaded as a zipped dump, it can restore the system in case of emergency.
+                    Create a unified, encrypted binary archive containing all database collections
+                    (staff profiles, logbooks, tickets, chat rooms, and configuration keys).
+                    Downloaded as a zipped dump, it can restore the system in case of emergency.
                   </p>
                 </div>
-                <Button onClick={handleFullSystemBackup} className="bg-rose-700 text-white hover:bg-rose-800 border-none shrink-0 self-start md:self-center flex items-center gap-2 shadow">
+                <Button
+                  onClick={handleFullSystemBackup}
+                  className="bg-rose-700 text-white hover:bg-rose-800 border-none shrink-0 self-start md:self-center flex items-center gap-2 shadow"
+                >
                   <Database className="size-4" /> Generate Full System Backup (.sql.gz)
                 </Button>
               </div>

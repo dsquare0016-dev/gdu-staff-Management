@@ -4,15 +4,35 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import {
-  Plus, Pencil, Trash2, Save, Maximize2, Move, Lock, Unlock, Network as NetIcon
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  Save,
+  Maximize2,
+  Move,
+  Lock,
+  Unlock,
+  Network as NetIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useState, useCallback } from "react";
-import { read, write } from "@/lib/adapters/localStore";
 import { useAuth } from "@/lib/auth";
 import { useCollection } from "@/lib/store";
+import type { OrganogramNode as OrgNode } from "@/lib/store";
 import { DEMO_USERS, DEPARTMENTS } from "@/lib/mock/seed";
 import { toast } from "sonner";
 
@@ -33,26 +53,36 @@ import "@xyflow/react/dist/style.css";
 
 export const Route = createFileRoute("/organogram")({ component: OrganogramPage });
 
-interface OrgNode {
-  id: string;
-  name: string;
-  role: string;
-  department?: string;
-  parentId: string | null;
-}
-
 // Default Seed Data
 const SEED: OrgNode[] = (() => {
   const dg = DEMO_USERS.find((u) => u.role === "dg") || { name: "Unassigned" };
   const ta = DEMO_USERS.find((u) => u.role === "technical_assistant") || { name: "Unassigned" };
-  
+
   const nodes: OrgNode[] = [
-    { id: "n_dg", name: dg.name, role: "Director General", department: "Executive", parentId: null },
-    { id: "n_ta", name: ta.name, role: "Technical Adviser", department: "Technical Office", parentId: "n_dg" },
+    {
+      id: "n_dg",
+      name: dg.name,
+      role: "Director General",
+      department: "Executive",
+      parentId: null,
+    },
+    {
+      id: "n_ta",
+      name: ta.name,
+      role: "Technical Adviser",
+      department: "Technical Office",
+      parentId: "n_dg",
+    },
   ];
-  
+
   DEPARTMENTS.slice(0, 3).forEach((d, i) =>
-    nodes.push({ id: `n_d${i}`, name: d.head || "Unassigned", role: "Accounts Department Head", department: d.name, parentId: "n_ta" }),
+    nodes.push({
+      id: `n_d${i}`,
+      name: d.head || "Unassigned",
+      role: "Accounts Department Head",
+      department: d.name,
+      parentId: "n_ta",
+    }),
   );
   return nodes;
 })();
@@ -82,7 +112,8 @@ function calculateTreeLayout(nodes: OrgNode[]) {
       subtreeWidths[nodeId] = NODE_WIDTH;
       return NODE_WIDTH;
     }
-    const sum = kids.reduce((acc, kid) => acc + calculateWidth(kid.id), 0) + (kids.length - 1) * GAP_X;
+    const sum =
+      kids.reduce((acc, kid) => acc + calculateWidth(kid.id), 0) + (kids.length - 1) * GAP_X;
     subtreeWidths[nodeId] = sum;
     return sum;
   }
@@ -158,23 +189,38 @@ function CustomOrgNode({ data }: { data: any }) {
     avatarBg = "bg-[#22c55e]/10 text-[#22c55e]";
   }
 
-  const initials = node.name && node.name !== "Unassigned"
-    ? node.name.split(" ").map((n: string) => n[0]).slice(0, 2).join("")
-    : "U";
+  const initials =
+    node.name && node.name !== "Unassigned"
+      ? node.name
+          .split(" ")
+          .map((n: string) => n[0])
+          .slice(0, 2)
+          .join("")
+      : "U";
 
   return (
-    <div className={`relative bg-white border-2 rounded-2xl p-4 flex items-center gap-4 min-w-[270px] group transition-all duration-300 ${borderColor}`}>
+    <div
+      className={`relative bg-white border-2 rounded-2xl p-4 flex items-center gap-4 min-w-[270px] group transition-all duration-300 ${borderColor}`}
+    >
       {/* React Flow Handles */}
-      <Handle type="target" position={Position.Top} className="!w-2 !h-2 !bg-slate-300 border-none !top-[-1px]" />
-      
+      <Handle
+        type="target"
+        position={Position.Top}
+        className="!w-2 !h-2 !bg-slate-300 border-none !top-[-1px]"
+      />
+
       {/* Avatar Container */}
-      <div className={`size-11 rounded-full flex items-center justify-center font-bold text-sm border shrink-0 ${avatarBg}`}>
+      <div
+        className={`size-11 rounded-full flex items-center justify-center font-bold text-sm border shrink-0 ${avatarBg}`}
+      >
         {initials}
       </div>
 
       {/* Node Text Information */}
       <div className="flex-1 min-w-0 text-left">
-        <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">NEW POSITION</div>
+        <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+          NEW POSITION
+        </div>
         <div className="text-sm font-extrabold text-slate-900 truncate leading-snug">
           {node.name || "Unassigned"}
         </div>
@@ -187,14 +233,20 @@ function CustomOrgNode({ data }: { data: any }) {
       {canManage && (
         <div className="absolute -top-3 right-4 hidden group-hover:flex items-center gap-1 bg-white border border-slate-200 rounded-full px-2 py-1 shadow-md z-50 animate-in fade-in zoom-in-95 duration-150">
           <button
-            onClick={(e) => { e.stopPropagation(); onAddChild(node.id); }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onAddChild(node.id);
+            }}
             className="hover:bg-slate-50 p-1 rounded-full text-emerald-600 transition-colors"
             title="Add subordinate position"
           >
             <Plus className="size-3.5" />
           </button>
           <button
-            onClick={(e) => { e.stopPropagation(); onEdit(node); }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit(node);
+            }}
             className="hover:bg-slate-50 p-1 rounded-full text-blue-600 transition-colors"
             title="Edit position"
           >
@@ -202,7 +254,10 @@ function CustomOrgNode({ data }: { data: any }) {
           </button>
           {node.parentId && (
             <button
-              onClick={(e) => { e.stopPropagation(); onDelete(node.id); }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete(node.id);
+              }}
               className="hover:bg-slate-50 p-1 rounded-full text-rose-600 transition-colors"
               title="Delete position"
             >
@@ -213,8 +268,14 @@ function CustomOrgNode({ data }: { data: any }) {
       )}
 
       {/* Target Dot visualizer for UI completeness matching the screenshot handles */}
-      <div className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full border border-white ${dotColor}`} />
-      <Handle type="source" position={Position.Bottom} className="!w-2 !h-2 !bg-slate-300 border-none !bottom-[-1px]" />
+      <div
+        className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full border border-white ${dotColor}`}
+      />
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        className="!w-2 !h-2 !bg-slate-300 border-none !bottom-[-1px]"
+      />
     </div>
   );
 }
@@ -222,7 +283,7 @@ function CustomOrgNode({ data }: { data: any }) {
 function OrganogramPage() {
   const { user } = useAuth();
   const [staff] = useCollection("staff");
-  
+
   // Authorization check
   const canManage = user?.role === "super_admin" || user?.role === "admin" || user?.role === "ict";
 
@@ -239,17 +300,20 @@ function OrganogramPage() {
   const [adding, setAdding] = useState<{ parentId: string | null } | null>(null);
 
   // Loading initial data
+  const [appNodes, setAppNodes] = useCollection("organogramNodes");
+
   useEffect(() => {
-    const stored = read("organogram", SEED);
-    setNodes(stored);
-  }, []);
+    if (appNodes && appNodes.length > 0) {
+      setNodes(appNodes);
+    }
+  }, [appNodes]);
 
   // Sync state array to React Flow nodes/edges layout format
   useEffect(() => {
     const { flowNodes, flowEdges } = calculateTreeLayout(nodes);
-    
+
     // Inject event handlers into custom nodes data
-    const interactiveNodes = flowNodes.map(n => ({
+    const interactiveNodes = flowNodes.map((n) => ({
       ...n,
       data: {
         ...n.data,
@@ -257,16 +321,16 @@ function OrganogramPage() {
         onEdit: (node: OrgNode) => setEditing(node),
         onDelete: (id: string) => deleteNode(id),
         onAddChild: (parentId: string) => setAdding({ parentId }),
-      }
+      },
     }));
-    
+
     setReactFlowNodes(interactiveNodes);
     setReactFlowEdges(flowEdges);
   }, [nodes, canManage]);
 
   // Persists node data
   const handleSaveStructure = () => {
-    write("organogram", nodes);
+    setAppNodes(nodes);
     toast.success("Organizational hierarchy structure saved successfully!");
   };
 
@@ -365,7 +429,10 @@ function OrganogramPage() {
           <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#cbd5e1" />
 
           {/* Dotted legend widget overlay - top right */}
-          <Panel position="top-right" className="bg-white/95 backdrop-blur-md border border-slate-100 rounded-2xl p-4 shadow-lg text-[10px] font-bold text-slate-600 space-y-2.5 min-w-[170px] select-none">
+          <Panel
+            position="top-right"
+            className="bg-white/95 backdrop-blur-md border border-slate-100 rounded-2xl p-4 shadow-lg text-[10px] font-bold text-slate-600 space-y-2.5 min-w-[170px] select-none"
+          >
             <div className="flex items-center gap-2.5">
               <span className="size-2.5 rounded-full bg-[#1e293b] border-2 border-white ring-1 ring-slate-900/10" />
               DIRECTOR GENERAL
@@ -381,7 +448,10 @@ function OrganogramPage() {
           </Panel>
 
           {/* Interactive lock toggle controls */}
-          <Panel position="bottom-left" className="bg-white border border-slate-100 rounded-xl shadow-md p-1.5 flex gap-1 items-center">
+          <Panel
+            position="bottom-left"
+            className="bg-white border border-slate-100 rounded-xl shadow-md p-1.5 flex gap-1 items-center"
+          >
             <Button
               variant="ghost"
               size="icon"
@@ -407,7 +477,15 @@ function OrganogramPage() {
       </Card>
 
       {/* Position Form Dialog Manager (Adding / Editing) */}
-      <Dialog open={!!editing || !!adding} onOpenChange={(open) => { if (!open) { setEditing(null); setAdding(null); } }}>
+      <Dialog
+        open={!!editing || !!adding}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditing(null);
+            setAdding(null);
+          }
+        }}
+      >
         <DialogContent className="max-w-md bg-white rounded-3xl p-6 border-slate-100 shadow-2xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-black text-slate-900 tracking-tight">
@@ -418,7 +496,10 @@ function OrganogramPage() {
             initial={editing ?? undefined}
             staffOptions={staff}
             onSubmit={saveNodeChanges}
-            onCancel={() => { setEditing(null); setAdding(null); }}
+            onCancel={() => {
+              setEditing(null);
+              setAdding(null);
+            }}
           />
         </DialogContent>
       </Dialog>
@@ -431,7 +512,7 @@ function NodeForm({
   initial,
   staffOptions,
   onSubmit,
-  onCancel
+  onCancel,
 }: {
   initial?: OrgNode;
   staffOptions: any[];
@@ -450,7 +531,7 @@ function NodeForm({
       setName("Unassigned");
       setRole("General");
     } else {
-      const selected = staffOptions.find(s => s.staffId === val);
+      const selected = staffOptions.find((s) => s.staffId === val);
       if (selected) {
         setName(selected.fullName);
         setRole(selected.position || "General");

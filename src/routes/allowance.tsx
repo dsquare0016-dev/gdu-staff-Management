@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
-import { useCollection, uid } from "@/lib/store";
+import { useCollection, useAppSettings, uid } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { useRolesAndPermissions } from "@/lib/rolesStore";
 import { Card } from "@/components/ui/card";
@@ -8,22 +8,46 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Wallet, CheckCircle2, XCircle, Send, Play, ClipboardCheck, Ban, Landmark, RefreshCw, Settings2, ShieldAlert, UserCircle } from "lucide-react";
-import { useState } from "react";
+import {
+  Wallet,
+  CheckCircle2,
+  XCircle,
+  Send,
+  Play,
+  ClipboardCheck,
+  Ban,
+  Landmark,
+  RefreshCw,
+  Settings2,
+  ShieldAlert,
+  UserCircle,
+} from "lucide-react";
+import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 import { Loader } from "@/components/Loader";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import type { Staff } from "@/lib/types";
 
 export const Route = createFileRoute("/allowance")({ component: AllowancePage });
 
 const statusStyle = (s: string) =>
-  s === "Approved" ? "bg-emerald-500/15 text-emerald-700 border-emerald-500/30"
-  : s === "Paid" ? "bg-teal-600/15 text-teal-800 border-teal-600/30"
-  : s === "Declined" ? "bg-rose-500/15 text-rose-700 border-rose-500/30"
-  : s === "Processing" ? "bg-blue-500/15 text-blue-700 border-blue-500/30"
-  : s === "Verified" ? "bg-purple-500/15 text-purple-700 border-purple-500/30"
-  : "bg-amber-500/15 text-amber-800 border-amber-500/30";
+  s === "Approved"
+    ? "bg-emerald-500/15 text-emerald-700 border-emerald-500/30"
+    : s === "Paid"
+      ? "bg-teal-600/15 text-teal-800 border-teal-600/30"
+      : s === "Declined"
+        ? "bg-rose-500/15 text-rose-700 border-rose-500/30"
+        : s === "Processing"
+          ? "bg-blue-500/15 text-blue-700 border-blue-500/30"
+          : s === "Verified"
+            ? "bg-purple-500/15 text-purple-700 border-purple-500/30"
+            : "bg-amber-500/15 text-amber-800 border-amber-500/30";
 
 interface AllowanceRules {
   amount: number;
@@ -36,27 +60,33 @@ const DEFAULT_RULES: AllowanceRules = {
   amount: 80000,
   minAttendance: 80,
   eligibleRoles: ["staff", "ict", "admin", "accounts", "technical_assistant", "dg"],
-  eligibleDepartments: ["ICT Department", "Accounts & Finance", "Executive Office", "Human Resources", "DG Office", "Registry & Records"],
+  eligibleDepartments: [
+    "ICT Department",
+    "Accounts & Finance",
+    "Executive Office",
+    "Human Resources",
+    "DG Office",
+    "Registry & Records",
+  ],
 };
 
 function AllowancePage() {
   const { user } = useAuth();
-  const [allowances, setAllowances, loadingAllowances, errorAllowances] = useCollection("allowances");
-  const [attendance, _updateAttendance, loadingAttendance, errorAttendance] = useCollection("attendance");
-  const [departments, _updateDepartments, loadingDepartments, errorDepartments] = useCollection("departments");
+  const [allowances, setAllowances, loadingAllowances, errorAllowances] =
+    useCollection("allowances");
+  const [attendance, _updateAttendance, loadingAttendance, errorAttendance] =
+    useCollection("attendance");
+  const [departments, _updateDepartments, loadingDepartments, errorDepartments] =
+    useCollection("departments");
   const [staff, _updateStaff, loadingStaff, errorStaff] = useCollection("staff");
   const { roles } = useRolesAndPermissions();
 
   const [viewingStaff, setViewingStaff] = useState<Staff | null>(null);
 
-  // Load rules from local storage
-  const [rules, setRules] = useState<AllowanceRules>(() => {
-    try {
-      const raw = localStorage.getItem("gdu:allowance_rules");
-      if (raw) return JSON.parse(raw);
-    } catch {}
-    return DEFAULT_RULES;
-  });
+  const [rules, updateRules, loadingRules] = useAppSettings<AllowanceRules>(
+    "allowance_rules",
+    DEFAULT_RULES,
+  );
 
   // Admin Config Panel States
   const [cfgAmount, setCfgAmount] = useState(rules.amount);
@@ -64,16 +94,26 @@ function AllowancePage() {
   const [cfgRoles, setCfgRoles] = useState<string[]>(rules.eligibleRoles);
   const [cfgDepts, setCfgDepts] = useState<string[]>(rules.eligibleDepartments);
 
-  const handleSaveRules = () => {
+  useEffect(() => {
+    setCfgAmount(rules.amount);
+    setCfgMinAttendance(rules.minAttendance);
+    setCfgRoles(rules.eligibleRoles);
+    setCfgDepts(rules.eligibleDepartments);
+  }, [rules]);
+
+  const handleSaveRules = async () => {
     const nextRules: AllowanceRules = {
       amount: cfgAmount,
       minAttendance: cfgMinAttendance,
       eligibleRoles: cfgRoles,
       eligibleDepartments: cfgDepts,
     };
-    setRules(nextRules);
-    localStorage.setItem("gdu:allowance_rules", JSON.stringify(nextRules));
-    toast.success("Allowance system rules saved successfully!");
+    try {
+      await updateRules(nextRules);
+      toast.success("Allowance system rules saved securely to database!");
+    } catch (err) {
+      toast.error("Failed to save rules.");
+    }
   };
 
   // Eligibility Evaluation based on current rules
@@ -87,12 +127,19 @@ function AllowancePage() {
   const eligible = hasAttendanceMatch && hasRoleMatch && hasDeptMatch;
 
   // Managers/Approvers who see the full history list
-  const isManager = user ? ["accounts", "super_admin", "dg", "admin", "ict", "technical_assistant"].includes(user.role) : false;
-  
-  // Non-approvers (staff, adhoc) see only their own history
-  const visible = user ? (isManager ? allowances : allowances.filter((a) => a.staffId === user.staffId)) : [];
+  const isManager = user
+    ? ["accounts", "super_admin", "dg", "admin", "ict", "technical_assistant"].includes(user.role)
+    : false;
 
-  const loading = loadingAllowances || loadingAttendance || loadingDepartments || loadingStaff;
+  // Non-approvers (staff, adhoc) see only their own history
+  const visible = user
+    ? isManager
+      ? allowances
+      : allowances.filter((a) => a.staffId === user.staffId)
+    : [];
+
+  const loading =
+    loadingAllowances || loadingAttendance || loadingDepartments || loadingStaff || loadingRules;
   const error = errorAllowances || errorAttendance || errorDepartments || errorStaff;
 
   if (!user || loading) {
@@ -102,22 +149,30 @@ function AllowancePage() {
   if (error) {
     return (
       <AppShell title="Monthly Allowance & Payroll">
-        <div className="p-4 text-red-600 bg-red-100 rounded">Failed to load allowance dashboard: {error}</div>
+        <div className="p-4 text-red-600 bg-red-100 rounded">
+          Failed to load allowance dashboard: {error}
+        </div>
       </AppShell>
     );
   }
 
   const request = () => {
     if (!hasRoleMatch) {
-      toast.error(`Your role (${user.role}) is not eligible for this monthly allowance under active rules.`);
+      toast.error(
+        `Your role (${user.role}) is not eligible for this monthly allowance under active rules.`,
+      );
       return;
     }
     if (!hasDeptMatch) {
-      toast.error(`Your department (${user.department}) is not eligible for this allowance under active rules.`);
+      toast.error(
+        `Your department (${user.department}) is not eligible for this allowance under active rules.`,
+      );
       return;
     }
     if (!hasAttendanceMatch) {
-      toast.error(`You are not eligible. Your attendance is ${pct}%, but the minimum required is ${rules.minAttendance}%.`);
+      toast.error(
+        `You are not eligible. Your attendance is ${pct}%, but the minimum required is ${rules.minAttendance}%.`,
+      );
       return;
     }
 
@@ -146,8 +201,8 @@ function AllowancePage() {
   const setStatus = (id: string, status: any, reason?: string) => {
     setAllowances(
       allowances.map((a) =>
-        a.id === id ? { ...a, status, declineReason: reason || undefined } : a
-      )
+        a.id === id ? { ...a, status, declineReason: reason || undefined } : a,
+      ),
     );
     toast.success(`Request marked as ${status}`);
   };
@@ -164,13 +219,13 @@ function AllowancePage() {
 
   const toggleCfgRole = (roleKey: string) => {
     setCfgRoles((prev) =>
-      prev.includes(roleKey) ? prev.filter((r) => r !== roleKey) : [...prev, roleKey]
+      prev.includes(roleKey) ? prev.filter((r) => r !== roleKey) : [...prev, roleKey],
     );
   };
 
   const toggleCfgDept = (deptName: string) => {
     setCfgDepts((prev) =>
-      prev.includes(deptName) ? prev.filter((d) => d !== deptName) : [...prev, deptName]
+      prev.includes(deptName) ? prev.filter((d) => d !== deptName) : [...prev, deptName],
     );
   };
 
@@ -181,11 +236,15 @@ function AllowancePage() {
         <Card className="p-6 mb-6 border border-navy/20 bg-muted/10 shadow-sm">
           <div className="flex items-center gap-2 mb-4">
             <Settings2 className="size-5 text-navy" />
-            <h3 className="font-bold text-foreground">Monthly Allowance Rules (Super Admin only)</h3>
+            <h3 className="font-bold text-foreground">
+              Monthly Allowance Rules (Super Admin only)
+            </h3>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 items-start">
             <div>
-              <label className="block text-xs font-bold uppercase text-muted-foreground mb-1">Allowance Amount (₦)</label>
+              <label className="block text-xs font-bold uppercase text-muted-foreground mb-1">
+                Allowance Amount (₦)
+              </label>
               <Input
                 type="number"
                 value={cfgAmount}
@@ -194,7 +253,9 @@ function AllowancePage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold uppercase text-muted-foreground mb-1">Min. Attendance Required (%)</label>
+              <label className="block text-xs font-bold uppercase text-muted-foreground mb-1">
+                Min. Attendance Required (%)
+              </label>
               <Input
                 type="number"
                 value={cfgMinAttendance}
@@ -205,7 +266,9 @@ function AllowancePage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold uppercase text-muted-foreground mb-1">Eligible Roles</label>
+              <label className="block text-xs font-bold uppercase text-muted-foreground mb-1">
+                Eligible Roles
+              </label>
               <div className="border rounded-md p-2 bg-background max-h-32 overflow-y-auto space-y-1.5 scrollbar-thin">
                 {roles.map((r) => (
                   <div key={r.role} className="flex items-center gap-2">
@@ -214,7 +277,10 @@ function AllowancePage() {
                       checked={cfgRoles.includes(r.role)}
                       onCheckedChange={() => toggleCfgRole(r.role)}
                     />
-                    <label htmlFor={`cfg-role-${r.role}`} className="text-xs font-medium cursor-pointer">
+                    <label
+                      htmlFor={`cfg-role-${r.role}`}
+                      className="text-xs font-medium cursor-pointer"
+                    >
                       {r.label}
                     </label>
                   </div>
@@ -222,7 +288,9 @@ function AllowancePage() {
               </div>
             </div>
             <div>
-              <label className="block text-xs font-bold uppercase text-muted-foreground mb-1">Eligible Departments</label>
+              <label className="block text-xs font-bold uppercase text-muted-foreground mb-1">
+                Eligible Departments
+              </label>
               <div className="border rounded-md p-2 bg-background max-h-32 overflow-y-auto space-y-1.5 scrollbar-thin">
                 {departments.map((d) => (
                   <div key={d.id} className="flex items-center gap-2">
@@ -231,7 +299,10 @@ function AllowancePage() {
                       checked={cfgDepts.includes(d.name)}
                       onCheckedChange={() => toggleCfgDept(d.name)}
                     />
-                    <label htmlFor={`cfg-dept-${d.id}`} className="text-xs font-medium cursor-pointer">
+                    <label
+                      htmlFor={`cfg-dept-${d.id}`}
+                      className="text-xs font-medium cursor-pointer"
+                    >
                       {d.name}
                     </label>
                   </div>
@@ -240,7 +311,10 @@ function AllowancePage() {
             </div>
           </div>
           <div className="mt-4 flex justify-end">
-            <Button onClick={handleSaveRules} className="bg-navy text-navy-foreground hover:bg-navy/90">
+            <Button
+              onClick={handleSaveRules}
+              className="bg-navy text-navy-foreground hover:bg-navy/90"
+            >
               Save Allowance Rules
             </Button>
           </div>
@@ -257,20 +331,35 @@ function AllowancePage() {
             <div className="text-xs text-muted-foreground">My Attendance Rate</div>
             <div className="text-2xl font-bold font-display">{pct}%</div>
             <div className="mt-1 flex flex-col gap-0.5">
-              <span className={`text-xs ${hasAttendanceMatch ? "text-emerald-700" : "text-rose-700"} font-medium`}>
-                {hasAttendanceMatch ? "✓ Attendance satisfies rules threshold" : `✗ Attendance is below required threshold (${rules.minAttendance}%)`}
+              <span
+                className={`text-xs ${hasAttendanceMatch ? "text-emerald-700" : "text-rose-700"} font-medium`}
+              >
+                {hasAttendanceMatch
+                  ? "✓ Attendance satisfies rules threshold"
+                  : `✗ Attendance is below required threshold (${rules.minAttendance}%)`}
               </span>
-              <span className={`text-xs ${hasRoleMatch ? "text-emerald-700" : "text-rose-700"} font-medium`}>
+              <span
+                className={`text-xs ${hasRoleMatch ? "text-emerald-700" : "text-rose-700"} font-medium`}
+              >
                 {hasRoleMatch ? "✓ Role is eligible" : "✗ Role is not eligible"}
               </span>
-              <span className={`text-xs ${hasDeptMatch ? "text-emerald-700" : "text-rose-700"} font-medium`}>
+              <span
+                className={`text-xs ${hasDeptMatch ? "text-emerald-700" : "text-rose-700"} font-medium`}
+              >
                 {hasDeptMatch ? "✓ Department is eligible" : "✗ Department is not eligible"}
               </span>
             </div>
           </div>
           <div className="flex flex-col items-end gap-2">
-            <div className="text-xs text-muted-foreground">Allowance Payout: <span className="font-bold text-foreground">₦{rules.amount.toLocaleString()}</span></div>
-            <Button onClick={request} disabled={!eligible} className="bg-navy text-navy-foreground hover:bg-navy/90 rounded-full px-6">
+            <div className="text-xs text-muted-foreground">
+              Allowance Payout:{" "}
+              <span className="font-bold text-foreground">₦{rules.amount.toLocaleString()}</span>
+            </div>
+            <Button
+              onClick={request}
+              disabled={!eligible}
+              className="bg-navy text-navy-foreground hover:bg-navy/90 rounded-full px-6"
+            >
               <Send className="size-4 mr-2" /> Request Allowance
             </Button>
           </div>
@@ -281,10 +370,16 @@ function AllowancePage() {
       <Card className="p-0 overflow-hidden border">
         <div className="p-4 border-b flex items-center justify-between">
           <div>
-            <h3 className="font-semibold text-foreground">{isManager ? "Allowance Workflow Dashboard" : "My Allowance Requests"}</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">Track reviews, authorizations, and disbursal progress logs</p>
+            <h3 className="font-semibold text-foreground">
+              {isManager ? "Allowance Workflow Dashboard" : "My Allowance Requests"}
+            </h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Track reviews, authorizations, and disbursal progress logs
+            </p>
           </div>
-          {!isManager && <span className="text-xs text-muted-foreground">Showing only your records</span>}
+          {!isManager && (
+            <span className="text-xs text-muted-foreground">Showing only your records</span>
+          )}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -329,18 +424,24 @@ function AllowancePage() {
                           >
                             {a.staffName}
                           </button>
-                          <div className="text-[10px] text-slate-400 font-mono mt-0.5">{a.staffId}</div>
+                          <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                            {a.staffId}
+                          </div>
                         </div>
                       ) : (
                         <div>
                           <div className="font-medium text-foreground">{a.staffName}</div>
-                          <div className="text-[10px] text-muted-foreground font-mono mt-0.5">{a.staffId}</div>
+                          <div className="text-[10px] text-muted-foreground font-mono mt-0.5">
+                            {a.staffId}
+                          </div>
                         </div>
                       )}
                     </td>
                     <td className="p-4 font-medium">{a.month}</td>
                     <td className="p-4 font-semibold text-foreground">{a.attendancePct}%</td>
-                    <td className="p-4 font-semibold text-foreground">₦{a.amount.toLocaleString()}</td>
+                    <td className="p-4 font-semibold text-foreground">
+                      ₦{a.amount.toLocaleString()}
+                    </td>
                     <td className="p-4">
                       <Badge variant="outline" className={statusStyle(a.status)}>
                         {a.status}
@@ -348,7 +449,9 @@ function AllowancePage() {
                       {a.declineReason && (
                         <div className="text-[11px] text-rose-600 bg-rose-50/50 p-1.5 rounded border border-rose-200/50 mt-1.5 max-w-xs flex items-start gap-1">
                           <ShieldAlert className="size-3.5 shrink-0 mt-0.5" />
-                          <div><strong>Reason:</strong> {a.declineReason}</div>
+                          <div>
+                            <strong>Reason:</strong> {a.declineReason}
+                          </div>
                         </div>
                       )}
                     </td>
@@ -356,22 +459,41 @@ function AllowancePage() {
                       <div className="flex justify-end gap-1.5 flex-wrap">
                         {/* Accounts actions */}
                         {isAccounts && a.status === "Pending" && (
-                          <Button size="sm" variant="outline" className="h-8 border-blue-500/40 text-blue-700 hover:bg-blue-50" onClick={() => setStatus(a.id, "Processing")}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 border-blue-500/40 text-blue-700 hover:bg-blue-50"
+                            onClick={() => setStatus(a.id, "Processing")}
+                          >
                             <Play className="size-3.5 mr-1" /> Process
                           </Button>
                         )}
                         {isAccounts && a.status === "Processing" && (
                           <>
-                            <Button size="sm" variant="outline" className="h-8 border-purple-500/40 text-purple-700 hover:bg-purple-50" onClick={() => setStatus(a.id, "Verified")}>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 border-purple-500/40 text-purple-700 hover:bg-purple-50"
+                              onClick={() => setStatus(a.id, "Verified")}
+                            >
                               <ClipboardCheck className="size-3.5 mr-1" /> Verify
                             </Button>
-                            <Button size="sm" variant="ghost" className="h-8 text-rose-600 hover:bg-rose-50" onClick={() => handleDecline(a.id)}>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-8 text-rose-600 hover:bg-rose-50"
+                              onClick={() => handleDecline(a.id)}
+                            >
                               <Ban className="size-3.5" />
                             </Button>
                           </>
                         )}
                         {isAccounts && a.status === "Approved" && (
-                          <Button size="sm" className="h-8 bg-teal-600 hover:bg-teal-700 text-white" onClick={() => setStatus(a.id, "Paid")}>
+                          <Button
+                            size="sm"
+                            className="h-8 bg-teal-600 hover:bg-teal-700 text-white"
+                            onClick={() => setStatus(a.id, "Paid")}
+                          >
                             <Landmark className="size-3.5 mr-1" /> Disburse Payment
                           </Button>
                         )}
@@ -379,21 +501,36 @@ function AllowancePage() {
                         {/* DG / TA actions */}
                         {isDgorTa && a.status === "Verified" && (
                           <>
-                            <Button size="sm" className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => setStatus(a.id, "Approved")}>
+                            <Button
+                              size="sm"
+                              className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white"
+                              onClick={() => setStatus(a.id, "Approved")}
+                            >
                               <CheckCircle2 className="size-3.5 mr-1" /> Authorize
                             </Button>
-                            <Button size="sm" variant="ghost" className="h-8 text-rose-600 hover:bg-rose-50" onClick={() => handleDecline(a.id)}>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-8 text-rose-600 hover:bg-rose-50"
+                              onClick={() => handleDecline(a.id)}
+                            >
                               <Ban className="size-3.5" />
                             </Button>
                           </>
                         )}
 
                         {/* Fallback reset for Super Admin testing */}
-                        {user!.role === "super_admin" && (a.status === "Paid" || a.status === "Declined") && (
-                          <Button size="sm" variant="ghost" className="h-8 text-muted-foreground" onClick={() => setStatus(a.id, "Pending")}>
-                            <RefreshCw className="size-3" /> Reset
-                          </Button>
-                        )}
+                        {user!.role === "super_admin" &&
+                          (a.status === "Paid" || a.status === "Declined") && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-8 text-muted-foreground"
+                              onClick={() => setStatus(a.id, "Pending")}
+                            >
+                              <RefreshCw className="size-3" /> Reset
+                            </Button>
+                          )}
                       </div>
                     </td>
                   </tr>
@@ -405,7 +542,12 @@ function AllowancePage() {
       </Card>
 
       {/* Dialog for viewing staff payment details */}
-      <Dialog open={!!viewingStaff} onOpenChange={(open) => { if (!open) setViewingStaff(null); }}>
+      <Dialog
+        open={!!viewingStaff}
+        onOpenChange={(open) => {
+          if (!open) setViewingStaff(null);
+        }}
+      >
         <DialogContent className="max-w-md bg-white rounded-3xl p-6 border-slate-100 shadow-2xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
@@ -419,45 +561,67 @@ function AllowancePage() {
               {/* Profile Brief Info */}
               <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
                 <div className="size-12 rounded-full gradient-navy text-navy-foreground flex items-center justify-center font-bold text-base shadow-sm">
-                  {viewingStaff.fullName.split(" ").map(n => n[0]).slice(0, 2).join("")}
+                  {viewingStaff.fullName
+                    .split(" ")
+                    .map((n) => n[0])
+                    .slice(0, 2)
+                    .join("")}
                 </div>
                 <div>
                   <div className="font-extrabold text-slate-900">{viewingStaff.fullName}</div>
-                  <div className="text-xs text-slate-500 font-semibold mt-0.5">{viewingStaff.position} • {viewingStaff.department}</div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-0.5">ID: {viewingStaff.staffId}</div>
+                  <div className="text-xs text-slate-500 font-semibold mt-0.5">
+                    {viewingStaff.position} • {viewingStaff.department}
+                  </div>
+                  <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                    ID: {viewingStaff.staffId}
+                  </div>
                 </div>
               </div>
 
               {/* Bank Details section */}
               <div className="space-y-3">
-                <h4 className="text-xs font-black text-slate-500 uppercase tracking-wider">Bank & Payment Accounts</h4>
+                <h4 className="text-xs font-black text-slate-500 uppercase tracking-wider">
+                  Bank & Payment Accounts
+                </h4>
                 <div className="border border-slate-100 rounded-2xl p-4 bg-white shadow-inner space-y-3 text-sm">
                   <div className="flex justify-between items-center py-0.5 border-b border-slate-50">
                     <span className="text-slate-400 font-medium">Bank Name</span>
-                    <span className="font-bold text-slate-900">{viewingStaff.bankName || "N/A"}</span>
+                    <span className="font-bold text-slate-900">
+                      {viewingStaff.bankName || "N/A"}
+                    </span>
                   </div>
                   <div className="flex justify-between items-center py-0.5 border-b border-slate-50">
                     <span className="text-slate-400 font-medium">Account Name</span>
-                    <span className="font-bold text-slate-900">{viewingStaff.accountName || "N/A"}</span>
+                    <span className="font-bold text-slate-900">
+                      {viewingStaff.accountName || "N/A"}
+                    </span>
                   </div>
                   <div className="flex justify-between items-center py-0.5">
                     <span className="text-slate-400 font-medium">Account Number</span>
-                    <span className="font-mono font-bold text-slate-900 text-base">{viewingStaff.accountNumber || "N/A"}</span>
+                    <span className="font-mono font-bold text-slate-900 text-base">
+                      {viewingStaff.accountNumber || "N/A"}
+                    </span>
                   </div>
                 </div>
               </div>
 
               {/* Staff Details brief */}
               <div className="space-y-3">
-                <h4 className="text-xs font-black text-slate-500 uppercase tracking-wider">Employment Details</h4>
+                <h4 className="text-xs font-black text-slate-500 uppercase tracking-wider">
+                  Employment Details
+                </h4>
                 <div className="border border-slate-100 rounded-2xl p-4 bg-white shadow-inner space-y-3 text-sm">
                   <div className="flex justify-between items-center py-0.5 border-b border-slate-50">
                     <span className="text-slate-400 font-medium">Email Address</span>
-                    <span className="font-bold text-slate-900 truncate max-w-[200px]">{viewingStaff.email}</span>
+                    <span className="font-bold text-slate-900 truncate max-w-[200px]">
+                      {viewingStaff.email}
+                    </span>
                   </div>
                   <div className="flex justify-between items-center py-0.5 border-b border-slate-50">
                     <span className="text-slate-400 font-medium">Grade Level / Step</span>
-                    <span className="font-bold text-slate-900">{viewingStaff.gradeLevel} / Step {viewingStaff.step}</span>
+                    <span className="font-bold text-slate-900">
+                      {viewingStaff.gradeLevel} / Step {viewingStaff.step}
+                    </span>
                   </div>
                   <div className="flex justify-between items-center py-0.5">
                     <span className="text-slate-400 font-medium">Staff Status</span>

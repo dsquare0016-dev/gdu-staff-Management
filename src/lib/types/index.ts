@@ -39,6 +39,9 @@ export interface Staff {
   lga: string;
   address: string;
   nextOfKin: string;
+  nextOfKinPhone?: string;
+  nextOfKinRelationship?: string;
+  nextOfKinAddress?: string;
   accountName: string;
   bankName: string;
   accountNumber: string;
@@ -152,6 +155,10 @@ export interface ChatMessage {
   attachmentName?: string;
   attachmentType?: string;
   read?: boolean;
+  deliveryStatus?: "sending" | "sent" | "delivered" | "failed" | "read";
+  messageType?: "text" | "file" | "voice" | "image";
+  readBy?: string[];
+  updatedAt?: string;
 }
 
 export interface ChatGroup {
@@ -180,3 +187,10 @@ export interface PaymentHistory {
   createdAt: string;
 }
 
+export interface SystemAlert {
+  id: string;
+  title: string;
+  body: string;
+  createdAt: string;
+  type: "critical" | "warning" | "info";
+}

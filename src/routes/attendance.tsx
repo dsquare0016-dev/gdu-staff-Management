@@ -5,12 +5,35 @@ import { useAuth } from "@/lib/auth";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
-import { Calendar, CheckCircle2, Clock, XCircle, FileDown, Lock, Camera, ShieldCheck, AlertCircle, UserCircle } from "lucide-react";
+import {
+  Calendar,
+  CheckCircle2,
+  Clock,
+  XCircle,
+  FileDown,
+  Lock,
+  Camera,
+  ShieldCheck,
+  AlertCircle,
+  UserCircle,
+} from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import jsQR from "jsqr";
 import type { Staff } from "@/lib/types";
@@ -23,7 +46,8 @@ const ADMIN_EDIT_ROLES = ["super_admin", "admin", "ict"] as const;
 function AttendancePage() {
   const { user } = useAuth();
   const [staff, _, loadingStaff, errorStaff] = useCollection("staff");
-  const [attendance, setAttendance, loadingAttendance, errorAttendance] = useCollection("attendance");
+  const [attendance, setAttendance, loadingAttendance, errorAttendance] =
+    useCollection("attendance");
   const [staffId, setStaffId] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [status, setStatus] = useState<"Present" | "Late" | "Absent">("Present");
@@ -68,7 +92,7 @@ function AttendancePage() {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(text);
         const voices = window.speechSynthesis.getVoices();
-        const englishVoice = voices.find(v => v.lang.startsWith("en"));
+        const englishVoice = voices.find((v) => v.lang.startsWith("en"));
         if (englishVoice) {
           utterance.voice = englishVoice;
         }
@@ -110,7 +134,9 @@ function AttendancePage() {
         })
         .catch((err) => {
           console.error("Camera feed permission error:", err);
-          toast.error("Camera access denied or unavailable. Please enable permissions in your browser settings.");
+          toast.error(
+            "Camera access denied or unavailable. Please enable permissions in your browser settings.",
+          );
         });
     }
 
@@ -177,7 +203,9 @@ function AttendancePage() {
     }
 
     const todayDateStr = new Date().toISOString().slice(0, 10);
-    const alreadyMarked = attendance.some((a) => a.staffId === target.staffId && a.date === todayDateStr);
+    const alreadyMarked = attendance.some(
+      (a) => a.staffId === target.staffId && a.date === todayDateStr,
+    );
 
     if (!alreadyMarked) {
       setAttendance([
@@ -196,7 +224,7 @@ function AttendancePage() {
 
     playBeep();
     speakText(`Attendance approved for ${target.fullName}`);
-    
+
     setScanSuccessRecord({
       name: target.fullName,
       id: target.staffId,
@@ -249,7 +277,9 @@ function AttendancePage() {
     const todayDateStr = new Date().toISOString().slice(0, 10);
 
     // Add attendance record
-    const alreadyMarked = attendance.some((a) => a.staffId === scanStaffId && a.date === todayDateStr);
+    const alreadyMarked = attendance.some(
+      (a) => a.staffId === scanStaffId && a.date === todayDateStr,
+    );
 
     if (alreadyMarked) {
       toast.warning(`${target.fullName} is already checked in for today`);
@@ -321,7 +351,9 @@ function AttendancePage() {
   if (error) {
     return (
       <AppShell title="Attendance Management">
-        <div className="p-4 text-red-600 bg-red-100 rounded">Failed to load attendance records: {error}</div>
+        <div className="p-4 text-red-600 bg-red-100 rounded">
+          Failed to load attendance records: {error}
+        </div>
       </AppShell>
     );
   }
@@ -331,18 +363,12 @@ function AttendancePage() {
     const headers = ["Staff ID", "Full Name", "Department", "Date", "Status"];
     const rows = attendance.map((a) => {
       const s = staff.find((x) => x.staffId === a.staffId);
-      return [
-        a.staffId,
-        s?.fullName || "Unknown",
-        s?.department || "Unknown",
-        a.date,
-        a.status,
-      ];
+      return [a.staffId, s?.fullName || "Unknown", s?.department || "Unknown", a.date, a.status];
     });
 
     const csvContent =
       "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.map(val => `"${val}"`).join(","))].join("\n");
+      [headers.join(","), ...rows.map((e) => e.map((val) => `"${val}"`).join(","))].join("\n");
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
@@ -471,7 +497,8 @@ function AttendancePage() {
     <AppShell title="Attendance Management">
       {!canEdit && (
         <Card className="p-3 mb-4 border-amber-400/40 bg-amber-50 text-amber-900 text-sm flex items-center gap-2">
-          <Lock className="size-4 shrink-0 text-amber-800" /> Attendance records are read-only for your role. Only Super Admin, Admin, and ICT can register records.
+          <Lock className="size-4 shrink-0 text-amber-800" /> Attendance records are read-only for
+          your role. Only Super Admin, Admin, and ICT can register records.
         </Card>
       )}
 
@@ -481,17 +508,26 @@ function AttendancePage() {
           Track employee log-ins, generate verification logs, and scan dynamic personnel QR codes.
         </p>
         <div className="flex gap-2">
-          <Button onClick={() => setIsScannerOpen(true)} className="bg-navy text-navy-foreground hover:bg-navy/90 flex items-center gap-2">
+          <Button
+            onClick={() => setIsScannerOpen(true)}
+            className="bg-navy text-navy-foreground hover:bg-navy/90 flex items-center gap-2"
+          >
             <Camera className="size-4" /> Open QR Scanner
           </Button>
         </div>
       </div>
 
-      <Card className={`p-4 mb-6 grid grid-cols-1 md:grid-cols-5 gap-3 items-end ${!canEdit ? "opacity-60 pointer-events-none" : ""}`}>
+      <Card
+        className={`p-4 mb-6 grid grid-cols-1 md:grid-cols-5 gap-3 items-end ${!canEdit ? "opacity-60 pointer-events-none" : ""}`}
+      >
         <div className="md:col-span-2">
-          <label className="block text-xs font-semibold uppercase text-muted-foreground mb-1">Staff Member</label>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground mb-1">
+            Staff Member
+          </label>
           <Select value={staffId} onValueChange={setStaffId}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               {staff.map((s) => (
                 <SelectItem key={s.id} value={s.staffId}>
@@ -502,7 +538,9 @@ function AttendancePage() {
           </Select>
         </div>
         <div>
-          <label className="block text-xs font-semibold uppercase text-muted-foreground mb-1">Date</label>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground mb-1">
+            Date
+          </label>
           <input
             type="date"
             value={date}
@@ -511,9 +549,13 @@ function AttendancePage() {
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold uppercase text-muted-foreground mb-1">Status</label>
+          <label className="block text-xs font-semibold uppercase text-muted-foreground mb-1">
+            Status
+          </label>
           <Select value={status} onValueChange={(v) => setStatus(v as any)}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="Present">Present</SelectItem>
               <SelectItem value="Late">Late</SelectItem>
@@ -521,7 +563,11 @@ function AttendancePage() {
             </SelectContent>
           </Select>
         </div>
-        <Button onClick={mark} disabled={!canEdit} className="bg-navy text-navy-foreground hover:bg-navy/90">
+        <Button
+          onClick={mark}
+          disabled={!canEdit}
+          className="bg-navy text-navy-foreground hover:bg-navy/90"
+        >
           <Calendar className="size-4 mr-2" /> Mark Attendance
         </Button>
       </Card>
@@ -535,9 +581,18 @@ function AttendancePage() {
               <p className="text-xs text-muted-foreground mt-0.5">Aggregated login reports</p>
             </div>
             <div className="flex gap-1.5">
-              <Button variant="outline" size="sm" onClick={handleExportCSV}>CSV</Button>
-              <Button variant="outline" size="sm" onClick={handleExportExcel}>Excel</Button>
-              <Button variant="outline" size="sm" onClick={handlePrintPDF} className="flex items-center gap-1">
+              <Button variant="outline" size="sm" onClick={handleExportCSV}>
+                CSV
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleExportExcel}>
+                Excel
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handlePrintPDF}
+                className="flex items-center gap-1"
+              >
                 <FileDown className="size-3.5" /> PDF
               </Button>
             </div>
@@ -561,15 +616,38 @@ function AttendancePage() {
         <Card className="p-5 shadow-sm border">
           <h3 className="font-semibold text-foreground mb-4">Today Summary</h3>
           {[
-            ["Present", attendance.filter((a) => a.date === date && a.status === "Present").length, CheckCircle2, "text-emerald-600", "bg-emerald-50 dark:bg-emerald-950/20"],
-            ["Late", attendance.filter((a) => a.date === date && a.status === "Late").length, Clock, "text-amber-600", "bg-amber-50 dark:bg-amber-950/20"],
-            ["Absent", attendance.filter((a) => a.date === date && a.status === "Absent").length, XCircle, "text-rose-600", "bg-rose-50 dark:bg-rose-950/20"],
+            [
+              "Present",
+              attendance.filter((a) => a.date === date && a.status === "Present").length,
+              CheckCircle2,
+              "text-emerald-600",
+              "bg-emerald-50 dark:bg-emerald-950/20",
+            ],
+            [
+              "Late",
+              attendance.filter((a) => a.date === date && a.status === "Late").length,
+              Clock,
+              "text-amber-600",
+              "bg-amber-50 dark:bg-amber-950/20",
+            ],
+            [
+              "Absent",
+              attendance.filter((a) => a.date === date && a.status === "Absent").length,
+              XCircle,
+              "text-rose-600",
+              "bg-rose-50 dark:bg-rose-950/20",
+            ],
           ].map(([label, count, IconComponent, colorClass, bgClass]: any) => (
-            <div key={label} className={`flex items-center gap-4 p-4 rounded-xl border mb-3 ${bgClass} transition hover:scale-[1.01]`}>
+            <div
+              key={label}
+              className={`flex items-center gap-4 p-4 rounded-xl border mb-3 ${bgClass} transition hover:scale-[1.01]`}
+            >
               <IconComponent className={`size-6 ${colorClass}`} />
               <div className="flex-1">
                 <div className="font-medium text-foreground">{label}</div>
-                <div className="text-[10px] text-muted-foreground mt-0.5">Registered count for today</div>
+                <div className="text-[10px] text-muted-foreground mt-0.5">
+                  Registered count for today
+                </div>
               </div>
               <div className="font-bold text-2xl text-foreground">{count}</div>
             </div>
@@ -582,7 +660,9 @@ function AttendancePage() {
         <div className="p-4 border-b flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
           <div>
             <h3 className="font-semibold text-foreground">Monthly Attendance Eligibility Matrix</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">Minimum 80% threshold required to authorize monthly allowance payout</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Minimum 80% threshold required to authorize monthly allowance payout
+            </p>
           </div>
           <Badge variant="outline" className="border-gold/40 text-gold self-start sm:self-auto">
             Threshold: 80%
@@ -611,11 +691,19 @@ function AttendancePage() {
                           style={{ width: `${s.pct}%` }}
                         />
                       </div>
-                      <span className="text-xs font-mono font-semibold text-foreground">{s.pct}%</span>
+                      <span className="text-xs font-mono font-semibold text-foreground">
+                        {s.pct}%
+                      </span>
                     </div>
                   </td>
                   <td className="p-4">
-                    <Badge className={s.eligible ? "bg-emerald-500/15 text-emerald-700 font-semibold" : "bg-rose-500/15 text-rose-700 font-semibold"}>
+                    <Badge
+                      className={
+                        s.eligible
+                          ? "bg-emerald-500/15 text-emerald-700 font-semibold"
+                          : "bg-rose-500/15 text-rose-700 font-semibold"
+                      }
+                    >
                       {s.eligible ? "Eligible for Payout" : "Not Eligible"}
                     </Badge>
                   </td>
@@ -650,13 +738,17 @@ function AttendancePage() {
                   <Camera className="size-10 text-muted-foreground mx-auto animate-pulse" />
                   <p className="text-xs">Camera stream request active</p>
                   <p className="text-[10px] text-slate-500 max-w-xs mx-auto">
-                    To bypass camera permissions or simulate checking, please select a staff member from the simulation dropdown below.
+                    To bypass camera permissions or simulate checking, please select a staff member
+                    from the simulation dropdown below.
                   </p>
                 </div>
               )}
 
               {/* Red laser line scanner animation */}
-              <div className="absolute left-0 right-0 h-0.5 bg-rose-500 shadow-[0_0_10px_#ef4444] animate-bounce z-10" style={{ animationDuration: "2.5s" }} />
+              <div
+                className="absolute left-0 right-0 h-0.5 bg-rose-500 shadow-[0_0_10px_#ef4444] animate-bounce z-10"
+                style={{ animationDuration: "2.5s" }}
+              />
 
               {/* Verified stamp overlay */}
               {scanSuccessRecord && (
@@ -667,12 +759,19 @@ function AttendancePage() {
                   <h3 className="text-xl font-bold tracking-tight">ATTENDANCE VERIFIED</h3>
                   <div className="mt-2 text-sm max-w-sm">
                     <p className="font-semibold text-emerald-300">{scanSuccessRecord.name}</p>
-                    <p className="text-xs text-slate-300 mt-0.5">Staff ID: {scanSuccessRecord.id}</p>
+                    <p className="text-xs text-slate-300 mt-0.5">
+                      Staff ID: {scanSuccessRecord.id}
+                    </p>
                     <p className="text-[10px] bg-emerald-900/50 border border-emerald-500/20 px-2 py-0.5 rounded-full inline-block mt-2 font-mono">
                       Timestamp: {scanSuccessRecord.timestamp}
                     </p>
                   </div>
-                  <Button variant="outline" size="sm" onClick={() => setScanSuccessRecord(null)} className="mt-5 border-white/20 hover:bg-white/10 text-white bg-transparent">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setScanSuccessRecord(null)}
+                    className="mt-5 border-white/20 hover:bg-white/10 text-white bg-transparent"
+                  >
                     Scan Next Code
                   </Button>
                 </div>
@@ -690,7 +789,9 @@ function AttendancePage() {
               <div className="flex gap-2">
                 <div className="flex-1">
                   <Select value={scanStaffId} onValueChange={setScanStaffId}>
-                    <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="bg-background">
+                      <SelectValue />
+                    </SelectTrigger>
                     <SelectContent>
                       {staff.map((s) => (
                         <SelectItem key={s.id} value={s.staffId}>
@@ -700,7 +801,10 @@ function AttendancePage() {
                     </SelectContent>
                   </Select>
                 </div>
-                <Button onClick={handleSimulateScan} className="bg-navy text-navy-foreground hover:bg-navy/90">
+                <Button
+                  onClick={handleSimulateScan}
+                  className="bg-navy text-navy-foreground hover:bg-navy/90"
+                >
                   Scan Code
                 </Button>
               </div>
@@ -716,7 +820,12 @@ function AttendancePage() {
       </Dialog>
 
       {/* Verified Attendance Success Dialog Modal */}
-      <Dialog open={!!verifiedStaff} onOpenChange={(open) => { if (!open) setVerifiedStaff(null); }}>
+      <Dialog
+        open={!!verifiedStaff}
+        onOpenChange={(open) => {
+          if (!open) setVerifiedStaff(null);
+        }}
+      >
         <DialogContent className="max-w-md bg-white rounded-3xl p-6 border-slate-100 shadow-2xl text-center">
           <DialogHeader>
             <DialogTitle className="text-center font-black text-slate-900 tracking-tight flex items-center justify-center gap-2">
@@ -752,10 +861,16 @@ function AttendancePage() {
                   {verifiedStaff.position} • {verifiedStaff.department}
                 </p>
                 <div className="flex justify-center gap-1.5 pt-1">
-                  <Badge variant="outline" className="border-emerald-200 text-emerald-700 bg-emerald-50 text-[10px] uppercase tracking-wider font-bold">
+                  <Badge
+                    variant="outline"
+                    className="border-emerald-200 text-emerald-700 bg-emerald-50 text-[10px] uppercase tracking-wider font-bold"
+                  >
                     Staff ID: {verifiedStaff.staffId}
                   </Badge>
-                  <Badge variant="outline" className="border-slate-200 text-slate-700 bg-slate-50 text-[10px] uppercase tracking-wider font-bold font-mono">
+                  <Badge
+                    variant="outline"
+                    className="border-slate-200 text-slate-700 bg-slate-50 text-[10px] uppercase tracking-wider font-bold font-mono"
+                  >
                     Time: {new Date().toLocaleTimeString()}
                   </Badge>
                 </div>
@@ -765,7 +880,9 @@ function AttendancePage() {
                 <CheckCircle2 className="size-5 text-emerald-600 shrink-0" />
                 <div>
                   <p>Attendance recorded successfully!</p>
-                  <p className="text-[10px] font-medium text-emerald-600/80 mt-0.5">Verification status is updated on dashboard and nominal rolls.</p>
+                  <p className="text-[10px] font-medium text-emerald-600/80 mt-0.5">
+                    Verification status is updated on dashboard and nominal rolls.
+                  </p>
                 </div>
               </div>
 
@@ -788,4 +905,3 @@ function AttendancePage() {
     </AppShell>
   );
 }
-

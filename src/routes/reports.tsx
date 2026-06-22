@@ -5,18 +5,40 @@ import { useAuth } from "@/lib/auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  Users, Calendar, Wallet, BarChart3, RefreshCw, FileDown,
-  TrendingUp, Activity, UserCheck, Circle
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Users,
+  Calendar,
+  Wallet,
+  BarChart3,
+  RefreshCw,
+  FileDown,
+  TrendingUp,
+  Activity,
+  UserCheck,
+  Circle,
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
-  PieChart, Pie, Cell, Legend
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
 } from "recharts";
-import { DEPARTMENTS } from "@/lib/mock/seed";
 
 export const Route = createFileRoute("/reports")({ component: ReportsPage });
 
@@ -28,7 +50,17 @@ const getSalaryForStaff = (s: any) => {
   return base + step * 5000;
 };
 
-const PIE_COLORS = ["#1f2a55", "#3b82f6", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6", "#14b8a6", "#f43f5e", "#a855f7"];
+const PIE_COLORS = [
+  "#1f2a55",
+  "#3b82f6",
+  "#10b981",
+  "#f59e0b",
+  "#ec4899",
+  "#8b5cf6",
+  "#14b8a6",
+  "#f43f5e",
+  "#a855f7",
+];
 
 function ReportsPage() {
   const { user } = useAuth();
@@ -38,7 +70,9 @@ function ReportsPage() {
   const [departments] = useCollection("departments");
 
   // Tab State
-  const [activeTab, setActiveTab] = useState<"overview" | "staff" | "attendance" | "payroll">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "staff" | "attendance" | "payroll">(
+    "overview",
+  );
   const [timeFilter, setTimeFilter] = useState("This Month");
 
   // Data calculations
@@ -47,8 +81,10 @@ function ReportsPage() {
 
   const today = new Date().toISOString().slice(0, 10);
   const todayAtt = attendance.filter((a: any) => a.date === today);
-  const presentToday = todayAtt.filter((a: any) => a.status === "Present" || a.status === "Late").length;
-  const todayPct = todayAtt.length ? Math.round((presentToday / todayAtt.length) * 100) : 85; // Fallback mock pct
+  const presentToday = todayAtt.filter(
+    (a: any) => a.status === "Present" || a.status === "Late",
+  ).length;
+  const todayPct = totalStaffCount > 0 ? Math.round((presentToday / totalStaffCount) * 100) : 0;
 
   const monthlyPayrollSum = useMemo(() => {
     return staff
@@ -65,16 +101,16 @@ function ReportsPage() {
     { name: "Week 1", Present: 85, Absent: 10, Late: 5 },
     { name: "Week 2", Present: 88, Absent: 7, Late: 5 },
     { name: "Week 3", Present: 82, Absent: 12, Late: 6 },
-    { name: "Week 4", Present: 90, Absent: 6, Late: 4 }
+    { name: "Week 4", Present: 90, Absent: 6, Late: 4 },
   ];
 
   // Chart 2: Staff Distribution (By Department Donut Chart)
   const deptDistributionData = useMemo(() => {
-    return DEPARTMENTS.map((d: any) => {
+    return departments.map((d: any) => {
       const count = staff.filter((s: any) => s.department === d.name).length;
       return { name: d.name, value: count };
     }).filter((x: any) => x.value > 0);
-  }, [staff]);
+  }, [staff, departments]);
 
   // Chart 3: Payroll Trend (Monthly expenditure)
   const payrollTrendData = useMemo(() => {
@@ -83,7 +119,7 @@ function ReportsPage() {
       const factor = 0.94 + idx * 0.015; // Simulate slight growth over months
       return {
         name: m,
-        Expenditure: Math.round(monthlyPayrollSum * factor)
+        Expenditure: Math.round(monthlyPayrollSum * factor),
       };
     });
   }, [monthlyPayrollSum]);
@@ -95,7 +131,8 @@ function ReportsPage() {
           <Card className="max-w-md p-8 text-center border-slate-100 shadow-xl rounded-3xl bg-white">
             <h2 className="text-xl font-black text-rose-600 tracking-tight">Access Denied</h2>
             <p className="text-sm text-slate-500 font-medium mt-2 leading-relaxed">
-              You do not have the required administrative permissions to access the workforce reports and analytics dashboard.
+              You do not have the required administrative permissions to access the workforce
+              reports and analytics dashboard.
             </p>
           </Card>
         </div>
@@ -124,12 +161,15 @@ function ReportsPage() {
   return (
     <AppShell>
       <div className="space-y-6">
-        
         {/* Main Header Row */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold font-display text-slate-900 dark:text-white">Reports & Analytics</h1>
-            <p className="text-sm text-muted-foreground mt-1">Workforce insights and performance metrics</p>
+            <h1 className="text-2xl font-bold font-display text-slate-900 dark:text-white">
+              Reports & Analytics
+            </h1>
+            <p className="text-sm text-muted-foreground mt-1">
+              Workforce insights and performance metrics
+            </p>
           </div>
           <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-auto">
             <Select value={timeFilter} onValueChange={setTimeFilter}>
@@ -144,10 +184,18 @@ function ReportsPage() {
               </SelectContent>
             </Select>
 
-            <Button variant="outline" size="sm" onClick={handleRefresh} className="h-9 gap-1.5 rounded-lg">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              className="h-9 gap-1.5 rounded-lg"
+            >
               <RefreshCw className="size-4" /> Refresh
             </Button>
-            <Button onClick={handleExport} className="h-9 gap-1.5 bg-navy text-white hover:bg-navy/95 rounded-lg px-4 font-semibold">
+            <Button
+              onClick={handleExport}
+              className="h-9 gap-1.5 bg-navy text-white hover:bg-navy/95 rounded-lg px-4 font-semibold"
+            >
               <FileDown className="size-4" /> Export Report
             </Button>
           </div>
@@ -171,7 +219,9 @@ function ReportsPage() {
           {/* Card 2: Today Attendance */}
           <Card className="shadow-sm border-slate-100 bg-emerald-50/20 dark:bg-emerald-950/10 dark:border-emerald-950/20 p-4 flex items-center justify-between">
             <div>
-              <span className="text-xs font-semibold text-muted-foreground block">Today Attendance</span>
+              <span className="text-xs font-semibold text-muted-foreground block">
+                Today Attendance
+              </span>
               <span className="text-3xl font-extrabold font-display tracking-tight text-emerald-600 dark:text-emerald-400 mt-1 block">
                 {todayPct}%
               </span>
@@ -184,7 +234,9 @@ function ReportsPage() {
           {/* Card 3: Monthly Payroll */}
           <Card className="shadow-sm border-slate-100 bg-amber-50/20 dark:bg-amber-950/10 dark:border-amber-950/20 p-4 flex items-center justify-between">
             <div>
-              <span className="text-xs font-semibold text-muted-foreground block">Monthly Payroll</span>
+              <span className="text-xs font-semibold text-muted-foreground block">
+                Monthly Payroll
+              </span>
               <span className="text-2xl font-extrabold font-display tracking-tight text-amber-600 dark:text-amber-400 mt-1 block">
                 ₦{monthlyPayrollSum.toLocaleString()}
               </span>
@@ -197,7 +249,9 @@ function ReportsPage() {
           {/* Card 4: Active Users */}
           <Card className="shadow-sm border-slate-100 bg-blue-50/20 dark:bg-blue-950/10 dark:border-blue-950/20 p-4 flex items-center justify-between">
             <div>
-              <span className="text-xs font-semibold text-muted-foreground block">Active Users</span>
+              <span className="text-xs font-semibold text-muted-foreground block">
+                Active Users
+              </span>
               <span className="text-3xl font-extrabold font-display tracking-tight text-blue-600 dark:text-blue-400 mt-1 block">
                 {activeUsersCount}
               </span>
@@ -214,7 +268,7 @@ function ReportsPage() {
             { id: "overview", label: "Overview" },
             { id: "staff", label: "Staff Analytics" },
             { id: "attendance", label: "Attendance" },
-            { id: "payroll", label: "Payroll" }
+            { id: "payroll", label: "Payroll" },
           ].map((tab: any) => (
             <button
               key={tab.id}
@@ -280,10 +334,16 @@ function ReportsPage() {
                         paddingAngle={3}
                       >
                         {deptDistributionData.map((entry: any, index: number) => (
-                          <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                          <Cell
+                            key={`cell-${index}`}
+                            fill={PIE_COLORS[index % PIE_COLORS.length]}
+                          />
                         ))}
                       </Pie>
-                      <Tooltip formatter={(value) => [`${value} Staff`, "Count"]} contentStyle={{ fontSize: "11px" }} />
+                      <Tooltip
+                        formatter={(value) => [`${value} Staff`, "Count"]}
+                        contentStyle={{ fontSize: "11px" }}
+                      />
                       <Legend
                         layout="vertical"
                         align="right"
@@ -311,7 +371,10 @@ function ReportsPage() {
                       <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
                       <XAxis dataKey="name" fontSize={9} />
                       <YAxis fontSize={9} />
-                      <Tooltip formatter={(value) => [`₦${value.toLocaleString()}`, "Expenditure"]} contentStyle={{ fontSize: "11px" }} />
+                      <Tooltip
+                        formatter={(value) => [`₦${value.toLocaleString()}`, "Expenditure"]}
+                        contentStyle={{ fontSize: "11px" }}
+                      />
                       <Bar dataKey="Expenditure" fill="#1f2a55" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
@@ -333,7 +396,9 @@ function ReportsPage() {
                       <UserCheck className="size-4" />
                     </div>
                     <div>
-                      <span className="font-semibold text-xs text-slate-700 dark:text-slate-300 block">Total Active Staff</span>
+                      <span className="font-semibold text-xs text-slate-700 dark:text-slate-300 block">
+                        Total Active Staff
+                      </span>
                       <span className="text-[10px] text-muted-foreground">Currently active</span>
                     </div>
                   </div>
@@ -346,7 +411,9 @@ function ReportsPage() {
                       <Activity className="size-4" />
                     </div>
                     <div>
-                      <span className="font-semibold text-xs text-slate-700 dark:text-slate-300 block">Logged In Users</span>
+                      <span className="font-semibold text-xs text-slate-700 dark:text-slate-300 block">
+                        Logged In Users
+                      </span>
                       <span className="text-[10px] text-muted-foreground">In system</span>
                     </div>
                   </div>
@@ -375,22 +442,29 @@ function ReportsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {DEPARTMENTS.map((d: any) => {
+                    {departments.length === 0 ? (
+                      <tr><td colSpan={4} className="p-4 text-center text-muted-foreground">No report data available yet</td></tr>
+                    ) : (
+                    departments.map((d: any) => {
                       const count = staff.filter((s: any) => s.department === d.name).length;
                       const deptPayroll = staff
                         .filter((s: any) => s.department === d.name && s.status === "Active")
                         .reduce((sum: number, s: any) => sum + getSalaryForStaff(s), 0);
                       return (
                         <tr key={d.id} className="border-b hover:bg-slate-50/40">
-                          <td className="p-4 font-semibold text-slate-800 dark:text-slate-200">{d.name}</td>
+                          <td className="p-4 font-semibold text-slate-800 dark:text-slate-200">
+                            {d.name}
+                          </td>
                           <td className="p-4 font-mono font-medium">{count} Staff</td>
-                          <td className="p-4 font-mono font-semibold text-emerald-700">₦{deptPayroll.toLocaleString()}</td>
+                          <td className="p-4 font-mono font-semibold text-emerald-700">
+                            ₦{deptPayroll.toLocaleString()}
+                          </td>
                           <td className="p-4">
                             <Badge className="bg-emerald-500/10 text-emerald-700">Active</Badge>
                           </td>
                         </tr>
                       );
-                    })}
+                    }))}
                   </tbody>
                 </table>
               </div>
@@ -427,12 +501,26 @@ function ReportsPage() {
                       const absent = dayAtt.filter((a: any) => a.status === "Absent").length;
                       return (
                         <tr key={i} className="border-b hover:bg-slate-50/40">
-                          <td className="p-4 font-semibold">{d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</td>
-                          <td className="p-4 text-center text-emerald-600 font-bold">{dayAtt.length ? present : 8}</td>
-                          <td className="p-4 text-center text-amber-600 font-bold">{dayAtt.length ? late : 2}</td>
-                          <td className="p-4 text-center text-rose-600 font-bold">{dayAtt.length ? absent : 0}</td>
+                          <td className="p-4 font-semibold">
+                            {d.toLocaleDateString(undefined, {
+                              weekday: "short",
+                              month: "short",
+                              day: "numeric",
+                            })}
+                          </td>
+                          <td className="p-4 text-center text-emerald-600 font-bold">
+                            {dayAtt.length ? present : 8}
+                          </td>
+                          <td className="p-4 text-center text-amber-600 font-bold">
+                            {dayAtt.length ? late : 2}
+                          </td>
+                          <td className="p-4 text-center text-rose-600 font-bold">
+                            {dayAtt.length ? absent : 0}
+                          </td>
                           <td className="p-4 text-right">
-                            <Badge className="bg-emerald-500/10 text-emerald-700">Satisfactory</Badge>
+                            <Badge className="bg-emerald-500/10 text-emerald-700">
+                              Satisfactory
+                            </Badge>
                           </td>
                         </tr>
                       );
@@ -463,9 +551,13 @@ function ReportsPage() {
                   </thead>
                   <tbody>
                     {["GL 8", "GL 9", "GL 10", "GL 12", "GL 14", "GL 16"].map((gl: string) => {
-                      const count = staff.filter((s: any) => (s.gradeLevel || "").includes(gl)).length;
+                      const count = staff.filter((s: any) =>
+                        (s.gradeLevel || "").includes(gl),
+                      ).length;
                       const subtotal = staff
-                        .filter((s: any) => (s.gradeLevel || "").includes(gl) && s.status === "Active")
+                        .filter(
+                          (s: any) => (s.gradeLevel || "").includes(gl) && s.status === "Active",
+                        )
                         .reduce((sum: number, s: any) => sum + getSalaryForStaff(s), 0);
                       const avg = count ? Math.round(subtotal / count) : 0;
                       return (
@@ -485,7 +577,6 @@ function ReportsPage() {
             </CardContent>
           </Card>
         )}
-        
       </div>
     </AppShell>
   );

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import kogiSeal from "@/assets/kogi-seal.png";
 import nigeriaCoat from "@/assets/nigeria-coat.png";
 import gduLogo from "@/assets/gdu-logo.png";
+import { useAppSettings } from "@/lib/store";
 
 export interface Branding {
   portalName: string;
@@ -9,9 +10,9 @@ export interface Branding {
   heroTitle: string;
   heroSubtitle: string;
   motto: string;
-  nigeriaCoatUrl: string;   // left-most circle
-  kogiSealUrl: string;      // centre (larger) circle
-  gduLogoUrl: string;       // right circle + right panel emblem
+  nigeriaCoatUrl: string; // left-most circle
+  kogiSealUrl: string; // centre (larger) circle
+  gduLogoUrl: string; // right circle + right panel emblem
   smtpHost: string;
   smtpPort: string;
   smtpUser: string;
@@ -53,7 +54,6 @@ export const DEFAULT_BRANDING: Branding = {
   footerText: "© 2026 Kogi State Government. All rights reserved.",
 };
 
-
 const KEY = "gdu:branding";
 const Ctx = createContext<{
   branding: Branding;
@@ -62,31 +62,24 @@ const Ctx = createContext<{
 } | null>(null);
 
 export function BrandingProvider({ children }: { children: ReactNode }) {
-  const [branding, setBranding] = useState<Branding>(DEFAULT_BRANDING);
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed.nigeriaCoatUrl?.startsWith("/__l5e/")) delete parsed.nigeriaCoatUrl;
-        if (parsed.kogiSealUrl?.startsWith("/__l5e/")) delete parsed.kogiSealUrl;
-        if (parsed.gduLogoUrl?.startsWith("/__l5e/")) delete parsed.gduLogoUrl;
-        setBranding({ ...DEFAULT_BRANDING, ...parsed });
-      }
-    } catch {}
-  }, []);
+  const [appBranding, setAppBranding] = useAppSettings<Branding>("branding", DEFAULT_BRANDING);
+
+  // Clean up any weird local blobs that might break on restart
+  const cleanBranding = { ...DEFAULT_BRANDING, ...appBranding };
+  if (cleanBranding.nigeriaCoatUrl?.startsWith("/__l5e/"))
+    cleanBranding.nigeriaCoatUrl = DEFAULT_BRANDING.nigeriaCoatUrl;
+  if (cleanBranding.kogiSealUrl?.startsWith("/__l5e/"))
+    cleanBranding.kogiSealUrl = DEFAULT_BRANDING.kogiSealUrl;
+  if (cleanBranding.gduLogoUrl?.startsWith("/__l5e/"))
+    cleanBranding.gduLogoUrl = DEFAULT_BRANDING.gduLogoUrl;
+
   const update = (patch: Partial<Branding>) => {
-    setBranding((b) => {
-      const next = { ...b, ...patch };
-      localStorage.setItem(KEY, JSON.stringify(next));
-      return next;
-    });
+    setAppBranding({ ...cleanBranding, ...patch });
   };
   const reset = () => {
-    localStorage.removeItem(KEY);
-    setBranding(DEFAULT_BRANDING);
+    setAppBranding(DEFAULT_BRANDING);
   };
-  return <Ctx.Provider value={{ branding, update, reset }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ branding: cleanBranding, update, reset }}>{children}</Ctx.Provider>;
 }
 
 export function useBranding() {

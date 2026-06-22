@@ -1,4 +1,4 @@
-import dotenv from 'dotenv';
+import dotenv from "dotenv";
 dotenv.config();
 
 import { consumeLastCapturedError } from "./lib/error-capture";
@@ -36,7 +36,9 @@ async function handleEmailApi(request: Request): Promise<Response> {
       headers: { "content-type": "application/json" },
     });
   }
-  const secret = request.headers.get("x-api-secret") || request.headers.get("authorization")?.replace("Bearer ", "");
+  const secret =
+    request.headers.get("x-api-secret") ||
+    request.headers.get("authorization")?.replace("Bearer ", "");
   if (process.env.EMAIL_API_SECRET && secret !== process.env.EMAIL_API_SECRET) {
     return new Response(JSON.stringify({ sent: false, error: "Unauthorized" }), {
       status: 401,
@@ -52,16 +54,16 @@ async function handleEmailApi(request: Request): Promise<Response> {
       headers: { "content-type": "application/json" },
     });
   }
-  
+
   const fromEmail = process.env.FROM_EMAIL || "onboarding@resend.dev";
   const actualTo = fromEmail === "onboarding@resend.dev" ? "kogigdu@gmail.com" : to;
-  
+
   console.log("[/api/email] --- EMAIL DELIVERY ATTEMPT ---");
   console.log("[/api/email] RESEND_API_KEY exists:", !!apiKey);
   console.log("[/api/email] FROM_EMAIL being used:", fromEmail);
   console.log("[/api/email] Recipient email (to):", to);
   console.log("[/api/email] Actual Recipient (actualTo):", actualTo);
-  
+
   const resp = await fetch(apiUrl, {
     method: "POST",
     headers: {
@@ -76,15 +78,18 @@ async function handleEmailApi(request: Request): Promise<Response> {
     }),
   });
   const result = await resp.json();
-  
+
   console.log("[/api/email] Resend API HTTP status:", resp.status);
   console.log("[/api/email] Resend response body:", JSON.stringify(result));
-  
+
   if (!resp.ok) {
-    return new Response(JSON.stringify({ sent: false, error: result?.error || "Email provider error" }), {
-      status: resp.status,
-      headers: { "content-type": "application/json" },
-    });
+    return new Response(
+      JSON.stringify({ sent: false, error: result?.error || "Email provider error" }),
+      {
+        status: resp.status,
+        headers: { "content-type": "application/json" },
+      },
+    );
   }
   return new Response(JSON.stringify({ sent: true, id: result.id }), {
     status: 200,
@@ -114,7 +119,10 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     console.log("src/server.ts fetch incoming URL:", request.url);
-    console.log("src/server.ts fetch headers:", JSON.stringify(Object.fromEntries(request.headers.entries())));
+    console.log(
+      "src/server.ts fetch headers:",
+      JSON.stringify(Object.fromEntries(request.headers.entries())),
+    );
     const url = new URL(request.url);
     // Handle email API endpoint before SSR
     if (url.pathname === "/api/email") {

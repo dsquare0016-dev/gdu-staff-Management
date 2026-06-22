@@ -1,18 +1,47 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
-  LayoutDashboard, Users, CalendarCheck, Wallet, Building2, Shield, FileText,
-  MessageSquare, LifeBuoy, Megaphone, Bell, FolderClosed, Network, BarChart3,
-  UserCircle, Settings, ScrollText, BadgeCheck, LogOut, Search, Menu, X,
-  Sparkles, ChevronDown, Sun, Moon, Laptop, Wrench, CircleDot
+  LayoutDashboard,
+  Users,
+  CalendarCheck,
+  Wallet,
+  Building2,
+  Shield,
+  FileText,
+  MessageSquare,
+  LifeBuoy,
+  Megaphone,
+  Bell,
+  FolderClosed,
+  Network,
+  BarChart3,
+  UserCircle,
+  Settings,
+  ScrollText,
+  BadgeCheck,
+  LogOut,
+  Search,
+  Menu,
+  X,
+  Sparkles,
+  ChevronDown,
+  Sun,
+  Moon,
+  Laptop,
+  Wrench,
+  CircleDot,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
-  DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { AIAssistant } from "@/components/AIAssistant";
 import { motion, AnimatePresence } from "framer-motion";
@@ -64,7 +93,7 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
         (t) =>
           !t.read &&
           (t.status === "Open" || t.status === "In Progress" || t.status === "Escalated") &&
-          (isTicketManager || t.raisedBy === user.staffId)
+          (isTicketManager || t.raisedBy === user.staffId),
       ).length
     : 0;
   const navigate = useNavigate();
@@ -140,21 +169,34 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
     `;
   }, [branding.primaryColor, branding.secondaryColor]);
 
-  // Maintenance mode state & listener
-  const [maintenanceMode, setMaintenanceMode] = useState(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("gdu:maintenance_mode") === "true";
-    }
-    return false;
-  });
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
 
   useEffect(() => {
-    const check = () => {
-      setMaintenanceMode(localStorage.getItem("gdu:maintenance_mode") === "true");
+    let active = true;
+    const check = async () => {
+      try {
+        const insforgeClient = (await import("@/lib/insforgeClient")).default;
+        const { data } = await insforgeClient.database
+          .from("app_settings")
+          .select("value")
+          .eq("key", "maintenance.full.enabled")
+          .maybeSingle();
+
+        if (active && data) {
+          setMaintenanceMode(data.value === true || data.value === "true");
+        } else if (active) {
+          setMaintenanceMode(localStorage.getItem("gdu:maintenance_mode") === "true");
+        }
+      } catch {
+        if (active) setMaintenanceMode(localStorage.getItem("gdu:maintenance_mode") === "true");
+      }
     };
+
+    check();
     window.addEventListener("storage", check);
-    const interval = setInterval(check, 1000);
+    const interval = setInterval(check, 15000); // Poll every 15 seconds
     return () => {
+      active = false;
       window.removeEventListener("storage", check);
       clearInterval(interval);
     };
@@ -177,10 +219,12 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
           <div className="size-20 rounded-2xl gradient-gold text-navy flex items-center justify-center mx-auto shadow-lg">
             <Wrench className="size-10 text-white" />
           </div>
-          <h1 className="text-3xl font-bold font-display mt-6 tracking-tight">Scheduled maintenance</h1>
+          <h1 className="text-3xl font-bold font-display mt-6 tracking-tight">
+            Scheduled maintenance
+          </h1>
           <p className="text-muted-foreground mt-4 leading-relaxed text-sm">
-            The GDU Staff Portal is currently undergoing scheduled maintenance. Please check back shortly. 
-            Critical operations will resume by 02:00 WAT.
+            The GDU Staff Portal is currently undergoing scheduled maintenance. Please check back
+            shortly. Critical operations will resume by 02:00 WAT.
           </p>
         </Card>
       </div>
@@ -193,7 +237,7 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
     if (n.to === "/reports" && (user.role === "staff" || user.role === "adhoc")) return false;
     return !n.perm || allowed.has(n.perm) || user.role === "super_admin" || user.role === "dg";
   });
-  
+
   const roleLabel = roles.find((r) => r.role === user.role)?.label ?? user.role;
 
   // Resolve current user avatar passport
@@ -204,15 +248,23 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
     <div className="min-h-screen flex bg-background">
       {/* Sidebar */}
       <aside
-        className={`fixed lg:sticky top-0 z-40 h-screen w-72 shrink-0 bg-sidebar text-sidebar-foreground transition-transform ${
+        className={`fixed lg:sticky top-0 z-40 max-h-screen overflow-y-auto w-72 shrink-0 bg-sidebar text-sidebar-foreground transition-transform ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
       >
         <div className="flex items-center gap-3 px-5 h-16 border-b border-sidebar-border">
-          <img src={branding.gduLogoUrl || "/favicon.ico"} className="size-10 rounded-xl object-contain bg-white/5 ring-2 ring-gold/40" alt="GDU Logo" />
+          <img
+            src={branding.gduLogoUrl || "/favicon.ico"}
+            className="size-10 rounded-xl object-contain bg-white/5 ring-2 ring-gold/40"
+            alt="GDU Logo"
+          />
           <div className="leading-tight">
-            <div className="font-display font-bold text-base">{branding.portalName || "GDU Portal"}</div>
-            <div className="text-[10px] uppercase tracking-widest text-gold">{branding.tagline || "Kogi State"}</div>
+            <div className="font-display font-bold text-base">
+              {branding.portalName || "GDU Portal"}
+            </div>
+            <div className="text-[10px] uppercase tracking-widest text-gold">
+              {branding.tagline || "Kogi State"}
+            </div>
           </div>
           <button className="ml-auto lg:hidden" onClick={() => setSidebarOpen(false)}>
             <X className="size-5" />
@@ -222,7 +274,7 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
           {nav.map((item) => {
             const active = pathname === item.to || pathname.startsWith(item.to + "/");
             const Icon = item.icon;
-            
+
             let badgeCount = 0;
             if (item.to === "/chat") {
               badgeCount = unreadChatsCount;
@@ -258,7 +310,10 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
       </aside>
 
       {sidebarOpen && (
-        <div className="fixed inset-0 bg-black/40 z-30 lg:hidden" onClick={() => setSidebarOpen(false)} />
+        <div
+          className="fixed inset-0 bg-black/40 z-30 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
@@ -270,11 +325,13 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
           <div className="hidden md:flex items-center gap-2 max-w-md w-full">
             <div className="relative w-full">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-              <Input placeholder="Search staff, tickets, documents…" className="pl-9 bg-muted/50 border-transparent focus-visible:bg-card" />
+              <Input
+                placeholder="Search staff, tickets, documents…"
+                className="pl-9 bg-muted/50 border-transparent focus-visible:bg-card"
+              />
             </div>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            
             {/* Global Theme Switcher */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -285,13 +342,19 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-32">
-                <DropdownMenuItem onClick={() => setTheme("light")} className="gap-2 cursor-pointer">
+                <DropdownMenuItem
+                  onClick={() => setTheme("light")}
+                  className="gap-2 cursor-pointer"
+                >
                   <Sun className="size-4 text-orange-500" /> Light
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setTheme("dark")} className="gap-2 cursor-pointer">
                   <Moon className="size-4 text-blue-500" /> Dark
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setTheme("system")} className="gap-2 cursor-pointer">
+                <DropdownMenuItem
+                  onClick={() => setTheme("system")}
+                  className="gap-2 cursor-pointer"
+                >
                   <Laptop className="size-4 text-slate-500" /> System
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -310,7 +373,11 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
                     {avatarUrl ? (
                       <img src={avatarUrl} alt={user.name} className="size-full object-cover" />
                     ) : (
-                      user.name.split(" ").map(n => n[0]).slice(0, 2).join("")
+                      user.name
+                        .split(" ")
+                        .map((n) => n[0])
+                        .slice(0, 2)
+                        .join("")
                     )}
                   </div>
                   <div className="hidden sm:block text-left leading-tight">
@@ -326,14 +393,26 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
                   <div className="text-xs text-muted-foreground">{user.email}</div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => navigate({ to: "/profile" })} className="cursor-pointer">
+                <DropdownMenuItem
+                  onClick={() => navigate({ to: "/profile" })}
+                  className="cursor-pointer"
+                >
                   <UserCircle className="size-4 mr-2" /> Profile
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate({ to: "/settings" })} className="cursor-pointer">
+                <DropdownMenuItem
+                  onClick={() => navigate({ to: "/settings" })}
+                  className="cursor-pointer"
+                >
                   <Settings className="size-4 mr-2" /> Settings
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => { logout(); navigate({ to: "/" }); }} className="text-destructive cursor-pointer">
+                <DropdownMenuItem
+                  onClick={async () => {
+                    await logout();
+                    navigate({ to: "/", replace: true });
+                  }}
+                  className="text-destructive cursor-pointer"
+                >
                   <LogOut className="size-4 mr-2" /> Sign out
                 </DropdownMenuItem>
               </DropdownMenuContent>

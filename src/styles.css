@@ -121,8 +121,13 @@
 }
 
 @layer base {
-  * { border-color: var(--color-border); }
-  html, body { font-family: var(--font-sans); }
+  * {
+    border-color: var(--color-border);
+  }
+  html,
+  body {
+    font-family: var(--font-sans);
+  }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
@@ -130,7 +135,13 @@
       radial-gradient(at 20% 0%, oklch(0.78 0.13 85 / 0.06) 0px, transparent 50%),
       radial-gradient(at 80% 100%, oklch(0.22 0.06 265 / 0.05) 0px, transparent 50%);
   }
-  h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.01em; }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
 }
 
 @utility glass-card {
@@ -139,8 +150,19 @@
   border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
   box-shadow: var(--shadow-elegant);
 }
-@utility gradient-navy { background: var(--gradient-navy); }
-@utility gradient-gold { background: var(--gradient-gold); }
-@utility text-gold { color: var(--gold); }
-@utility bg-navy { background-color: var(--navy); color: var(--navy-foreground); }
-@utility ring-gold { box-shadow: 0 0 0 2px var(--gold); }
+@utility gradient-navy {
+  background: var(--gradient-navy);
+}
+@utility gradient-gold {
+  background: var(--gradient-gold);
+}
+@utility text-gold {
+  color: var(--gold);
+}
+@utility bg-navy {
+  background-color: var(--navy);
+  color: var(--navy-foreground);
+}
+@utility ring-gold {
+  box-shadow: 0 0 0 2px var(--gold);
+}

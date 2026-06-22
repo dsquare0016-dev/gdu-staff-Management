@@ -6,7 +6,13 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { Check, X, Shield, Plus, Pencil, Trash2, Lock, ShieldCheck, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -25,7 +31,7 @@ function RolesPage() {
   const [roleKey, setRoleKey] = useState("");
   const [roleLabel, setRoleLabel] = useState("");
   const [roleDescription, setRoleDescription] = useState("");
-  
+
   // Search query for permission list
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -56,9 +62,7 @@ function RolesPage() {
     if (editingRole) {
       // Edit role display label/description
       const updatedRoles = roles.map((r) =>
-        r.role === editingRole.role
-          ? { ...r, label: roleLabel, description: roleDescription }
-          : r
+        r.role === editingRole.role ? { ...r, label: roleLabel, description: roleDescription } : r,
       );
       updateRoles(updatedRoles);
       toast.success("Role updated successfully");
@@ -76,7 +80,7 @@ function RolesPage() {
       };
 
       updateRoles([...roles, newRole]);
-      
+
       // Initialize empty permissions array in matrix
       const nextMatrix = { ...matrix, [cleanKey]: [] };
       updateMatrix(nextMatrix);
@@ -92,9 +96,13 @@ function RolesPage() {
       return;
     }
 
-    if (confirm(`Are you sure you want to delete the "${keyToDelete}" role? Users assigned to this role will lose their custom permissions.`)) {
+    if (
+      confirm(
+        `Are you sure you want to delete the "${keyToDelete}" role? Users assigned to this role will lose their custom permissions.`,
+      )
+    ) {
       updateRoles(roles.filter((r) => r.role !== keyToDelete));
-      
+
       const nextMatrix = { ...matrix };
       delete nextMatrix[keyToDelete];
       updateMatrix(nextMatrix);
@@ -128,17 +136,21 @@ function RolesPage() {
   };
 
   const filteredPermissions = permissions.filter((p) =>
-    p.toLowerCase().includes(searchQuery.toLowerCase())
+    p.toLowerCase().includes(searchQuery.toLowerCase()),
   );
 
   return (
     <AppShell title="Roles & System Permissions">
       <div className="flex justify-between items-center gap-4 mb-6">
         <p className="text-sm text-muted-foreground">
-          Define access scopes, create custom staffing tiers, and map security permissions interactively across the portal matrix.
+          Define access scopes, create custom staffing tiers, and map security permissions
+          interactively across the portal matrix.
         </p>
         {isAuthorized && (
-          <Button onClick={handleOpenCreate} className="bg-navy text-navy-foreground hover:bg-navy/90">
+          <Button
+            onClick={handleOpenCreate}
+            className="bg-navy text-navy-foreground hover:bg-navy/90"
+          >
             <Plus className="size-4 mr-2" /> Create Role
           </Button>
         )}
@@ -146,7 +158,8 @@ function RolesPage() {
 
       {!isAuthorized && (
         <Card className="p-3 mb-6 border-slate-200 bg-slate-50 dark:bg-slate-900/50 text-muted-foreground text-xs flex items-center gap-2">
-          <Lock className="size-4 shrink-0 text-slate-400" /> Permissions editing is locked. Only the Super Admin and Director General can reassign permissions.
+          <Lock className="size-4 shrink-0 text-slate-400" /> Permissions editing is locked. Only
+          the Super Admin and Director General can reassign permissions.
         </Card>
       )}
 
@@ -155,7 +168,10 @@ function RolesPage() {
         {roles.map((r) => {
           const permCount = (matrix[r.role] || []).length;
           return (
-            <Card key={r.role} className="p-4 hover:shadow-sm transition flex flex-col justify-between border relative group">
+            <Card
+              key={r.role}
+              className="p-4 hover:shadow-sm transition flex flex-col justify-between border relative group"
+            >
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -169,16 +185,28 @@ function RolesPage() {
                   </div>
                   {isAuthorized && !["super_admin", "admin", "staff", "dg"].includes(r.role) && (
                     <div className="flex opacity-0 group-hover:opacity-100 transition-opacity gap-0.5">
-                      <Button variant="ghost" size="icon" className="size-7" onClick={() => handleOpenEdit(r)}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7"
+                        onClick={() => handleOpenEdit(r)}
+                      >
                         <Pencil className="size-3 text-muted-foreground hover:text-foreground" />
                       </Button>
-                      <Button variant="ghost" size="icon" className="size-7 text-rose-500 hover:text-rose-600" onClick={() => handleDeleteRole(r.role)}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 text-rose-500 hover:text-rose-600"
+                        onClick={() => handleDeleteRole(r.role)}
+                      >
                         <Trash2 className="size-3" />
                       </Button>
                     </div>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground mt-3 leading-relaxed">{r.description}</p>
+                <p className="text-xs text-muted-foreground mt-3 leading-relaxed">
+                  {r.description}
+                </p>
               </div>
               <div className="mt-4 pt-3 border-t text-[11px] text-muted-foreground flex justify-between items-center">
                 <span>Active Scope</span>
@@ -194,7 +222,9 @@ function RolesPage() {
         <div className="p-4 border-b flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 bg-muted/20">
           <div>
             <h3 className="font-semibold text-foreground">Permissions Map</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">Enable and disable individual system-wide action scopes dynamically</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Enable and disable individual system-wide action scopes dynamically
+            </p>
           </div>
           <div className="relative w-full sm:w-60">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
@@ -211,9 +241,14 @@ function RolesPage() {
           <table className="w-full text-sm">
             <thead className="bg-muted/50 border-b">
               <tr>
-                <th className="text-left p-4 text-xs font-bold uppercase text-muted-foreground">Permission Module Key</th>
+                <th className="text-left p-4 text-xs font-bold uppercase text-muted-foreground">
+                  Permission Module Key
+                </th>
                 {roles.map((r) => (
-                  <th key={r.role} className="p-3 text-center text-xs font-semibold text-muted-foreground min-w-[100px]">
+                  <th
+                    key={r.role}
+                    className="p-3 text-center text-xs font-semibold text-muted-foreground min-w-[100px]"
+                  >
                     <div className="truncate max-w-[120px] mx-auto">{r.label}</div>
                   </th>
                 ))}
@@ -229,13 +264,11 @@ function RolesPage() {
               ) : (
                 filteredPermissions.map((p) => (
                   <tr key={p} className="border-b hover:bg-muted/10 transition-colors">
-                    <td className="p-4 font-mono text-xs text-foreground font-semibold">
-                      {p}
-                    </td>
+                    <td className="p-4 font-mono text-xs text-foreground font-semibold">{p}</td>
                     {roles.map((r) => {
                       const isChecked = (matrix[r.role] || []).includes(p);
                       const isCellDisabled = !isAuthorized || r.role === "super_admin";
-                      
+
                       return (
                         <td key={r.role} className="p-3 text-center">
                           {r.role === "super_admin" ? (
@@ -263,12 +296,16 @@ function RolesPage() {
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{editingRole ? "Modify Role Details" : "Create New System Role"}</DialogTitle>
+            <DialogTitle>
+              {editingRole ? "Modify Role Details" : "Create New System Role"}
+            </DialogTitle>
           </DialogHeader>
 
           <div className="space-y-4 my-2">
             <div>
-              <label className="block text-xs font-semibold text-muted-foreground uppercase mb-1">Role Display Name</label>
+              <label className="block text-xs font-semibold text-muted-foreground uppercase mb-1">
+                Role Display Name
+              </label>
               <Input
                 value={roleLabel}
                 onChange={(e) => setRoleLabel(e.target.value)}
@@ -277,7 +314,9 @@ function RolesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-muted-foreground uppercase mb-1">Unique Key Identifier</label>
+              <label className="block text-xs font-semibold text-muted-foreground uppercase mb-1">
+                Unique Key Identifier
+              </label>
               <Input
                 value={roleKey}
                 onChange={(e) => setRoleKey(e.target.value)}
@@ -292,7 +331,9 @@ function RolesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-muted-foreground uppercase mb-1">Description</label>
+              <label className="block text-xs font-semibold text-muted-foreground uppercase mb-1">
+                Description
+              </label>
               <Input
                 value={roleDescription}
                 onChange={(e) => setRoleDescription(e.target.value)}
@@ -302,8 +343,13 @@ function RolesPage() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsOpen(false)}>Cancel</Button>
-            <Button onClick={handleSaveRole} className="bg-navy text-navy-foreground hover:bg-navy/90">
+            <Button variant="outline" onClick={() => setIsOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSaveRole}
+              className="bg-navy text-navy-foreground hover:bg-navy/90"
+            >
               Save Role
             </Button>
           </DialogFooter>
@@ -312,4 +358,3 @@ function RolesPage() {
     </AppShell>
   );
 }
-

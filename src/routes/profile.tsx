@@ -30,8 +30,13 @@ function ProfilePage() {
   const [localPhone, setLocalPhone] = useState(me?.phone || "");
   const [localAccountName, setLocalAccountName] = useState(me?.accountName || "");
   const [localBankName, setLocalBankName] = useState(me?.bankName || "");
-const [showChangePassword, setShowChangePassword] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
   const [localAccountNumber, setLocalAccountNumber] = useState(me?.accountNumber || "");
+
+  const [localNokName, setLocalNokName] = useState(me?.nextOfKin || "");
+  const [localNokPhone, setLocalNokPhone] = useState(me?.nextOfKinPhone || "");
+  const [localNokRel, setLocalNokRel] = useState(me?.nextOfKinRelationship || "");
+  const [localNokAddress, setLocalNokAddress] = useState(me?.nextOfKinAddress || "");
 
   if (!user) {
     return <Loader />;
@@ -39,7 +44,7 @@ const [showChangePassword, setShowChangePassword] = useState(false);
 
   const handleUpload = async (file: File | undefined, type: "passport" | "signature") => {
     if (!file) return;
-    
+
     // Check size limit: 5MB
     if (file.size > 5 * 1024 * 1024) {
       toast.error("File size exceeds the 5MB maximum limit.");
@@ -48,7 +53,7 @@ const [showChangePassword, setShowChangePassword] = useState(false);
 
     try {
       const dataUrl = await fileToDataUrl(file);
-      
+
       // Update staff collection
       const nextStaff = staff.map((s) => {
         if (s.staffId === user.staffId) {
@@ -74,7 +79,9 @@ const [showChangePassword, setShowChangePassword] = useState(false);
         }
       }
 
-      toast.success(`${type === "passport" ? "Passport photograph" : "Signature"} updated successfully!`);
+      toast.success(
+        `${type === "passport" ? "Passport photograph" : "Signature"} updated successfully!`,
+      );
     } catch (err) {
       console.error(err);
       toast.error("Failed to upload image.");
@@ -92,6 +99,10 @@ const [showChangePassword, setShowChangePassword] = useState(false);
           accountName: localAccountName,
           bankName: localBankName,
           accountNumber: localAccountNumber,
+          nextOfKin: localNokName,
+          nextOfKinPhone: localNokPhone,
+          nextOfKinRelationship: localNokRel,
+          nextOfKinAddress: localNokAddress,
         };
       }
       return s;
@@ -100,59 +111,72 @@ const [showChangePassword, setShowChangePassword] = useState(false);
     toast.success("Profile details saved successfully!");
   };
 
-  const roleLabel = ROLES_LIST.find(r => r.role === user!.role)?.label ?? user!.role;
+  const roleLabel = ROLES_LIST.find((r) => r.role === user!.role)?.label ?? user!.role;
 
   return (
     <AppShell title="My Profile">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        
         {/* Left Side: Avatar Card */}
         <Card className="p-6 text-center flex flex-col items-center">
           <div className="size-28 rounded-full gradient-navy text-navy-foreground flex items-center justify-center text-3xl font-bold overflow-hidden shadow-md">
             {me?.passport ? (
               <img src={me.passport} alt={user.name} className="size-full object-cover" />
             ) : (
-              user.name.split(" ").map(n => n[0]).slice(0, 2).join("")
+              user.name
+                .split(" ")
+                .map((n) => n[0])
+                .slice(0, 2)
+                .join("")
             )}
           </div>
           <div className="mt-4 font-bold text-lg">{localName}</div>
           <div className="text-sm text-muted-foreground">{me?.position || user.position}</div>
-          <Badge variant="outline" className="mt-3 border-gold/40 text-gold">{roleLabel}</Badge>
-          
-          <input 
-            type="file" 
-            ref={passportRef} 
-            accept="image/*" 
-            className="hidden" 
-            onChange={(e) => handleUpload(e.target.files?.[0], "passport")} 
+          <Badge variant="outline" className="mt-3 border-gold/40 text-gold">
+            {roleLabel}
+          </Badge>
+
+          <input
+            type="file"
+            ref={passportRef}
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => handleUpload(e.target.files?.[0], "passport")}
           />
-          <input 
-            type="file" 
-            ref={signatureRef} 
-            accept="image/*" 
-            className="hidden" 
-            onChange={(e) => handleUpload(e.target.files?.[0], "signature")} 
+          <input
+            type="file"
+            ref={signatureRef}
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => handleUpload(e.target.files?.[0], "signature")}
           />
 
-          <Button 
-            className="mt-6 w-full" 
-            variant="outline" 
+          <Button
+            className="mt-6 w-full"
+            variant="outline"
             onClick={() => passportRef.current?.click()}
           >
-            <Upload className="size-4 mr-2" />Update passport
+            <Upload className="size-4 mr-2" />
+            Update passport
           </Button>
-          <Button 
-            className="mt-2 w-full" 
-            variant="outline" 
+          <Button
+            className="mt-2 w-full"
+            variant="outline"
             onClick={() => signatureRef.current?.click()}
           >
-            <Upload className="size-4 mr-2" />Update signature
+            <Upload className="size-4 mr-2" />
+            Update signature
           </Button>
 
           {me?.signature && (
             <div className="mt-4 w-full p-2.5 border rounded-xl bg-slate-50/50 dark:bg-slate-900/50">
-              <span className="text-[10px] text-muted-foreground uppercase block font-semibold">User Signature</span>
-              <img src={me.signature} alt="Signature" className="h-10 mx-auto object-contain mt-1" />
+              <span className="text-[10px] text-muted-foreground uppercase block font-semibold">
+                User Signature
+              </span>
+              <img
+                src={me.signature}
+                alt="Signature"
+                className="h-10 mx-auto object-contain mt-1"
+              />
             </div>
           )}
         </Card>
@@ -179,34 +203,101 @@ const [showChangePassword, setShowChangePassword] = useState(false);
             </div>
             <div>
               <Label className="text-xs">Phone</Label>
-              <Input value={localPhone} onChange={(e) => setLocalPhone(e.target.value)} placeholder="+234…" />
+              <Input
+                value={localPhone}
+                onChange={(e) => setLocalPhone(e.target.value)}
+                placeholder="+234…"
+              />
             </div>
             <div>
               <Label className="text-xs">Grade & Step</Label>
-              <Input value={me ? `${me.gradeLevel} · ${me.step}` : "—"} disabled className="bg-muted/40 cursor-not-allowed" />
+              <Input
+                value={me ? `${me.gradeLevel} · ${me.step}` : "—"}
+                disabled
+                className="bg-muted/40 cursor-not-allowed"
+              />
             </div>
           </div>
-          
+
           <h3 className="font-semibold mt-6 mb-3 text-base">Payment details</h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
               <Label className="text-xs">Account name</Label>
-              <Input value={localAccountName} onChange={(e) => setLocalAccountName(e.target.value)} placeholder="e.g. ADEBAYO JOHNSON" />
+              <Input
+                value={localAccountName}
+                onChange={(e) => setLocalAccountName(e.target.value)}
+                placeholder="e.g. ADEBAYO JOHNSON"
+              />
             </div>
             <div>
               <Label className="text-xs">Bank</Label>
-              <Input value={localBankName} onChange={(e) => setLocalBankName(e.target.value)} placeholder="e.g. Zenith Bank" />
+              <Input
+                value={localBankName}
+                onChange={(e) => setLocalBankName(e.target.value)}
+                placeholder="e.g. Zenith Bank"
+              />
             </div>
             <div>
               <Label className="text-xs">Account no.</Label>
-              <Input value={localAccountNumber} onChange={(e) => setLocalAccountNumber(e.target.value)} placeholder="e.g. 1012345678" />
+              <Input
+                value={localAccountNumber}
+                onChange={(e) => setLocalAccountNumber(e.target.value)}
+                placeholder="e.g. 1012345678"
+              />
             </div>
           </div>
-          
+
+          <h3 className="font-semibold mt-6 mb-3 text-base">Next of Kin Details</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <Label className="text-xs">Next of Kin Name</Label>
+              <Input
+                value={localNokName}
+                onChange={(e) => setLocalNokName(e.target.value)}
+                placeholder="e.g. Mary Johnson"
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Relationship</Label>
+              <Input
+                value={localNokRel}
+                onChange={(e) => setLocalNokRel(e.target.value)}
+                placeholder="e.g. Spouse, Sibling"
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Phone Number</Label>
+              <Input
+                value={localNokPhone}
+                onChange={(e) => setLocalNokPhone(e.target.value)}
+                placeholder="+234..."
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Address</Label>
+              <Input
+                value={localNokAddress}
+                onChange={(e) => setLocalNokAddress(e.target.value)}
+                placeholder="Full address"
+              />
+            </div>
+          </div>
+
           <div className="mt-6 flex justify-end gap-2">
-            <ChangePasswordModal open={showChangePassword} onOpenChange={setShowChangePassword} staffId={user?.id} />
-            <Button variant="outline" onClick={() => setShowChangePassword(true)}>Change password</Button>
-            <Button className="bg-navy text-navy-foreground hover:bg-navy/95" onClick={handleSaveProfile}>Save changes</Button>
+            <ChangePasswordModal
+              open={showChangePassword}
+              onOpenChange={setShowChangePassword}
+              staffId={user?.id}
+            />
+            <Button variant="outline" onClick={() => setShowChangePassword(true)}>
+              Change password
+            </Button>
+            <Button
+              className="bg-navy text-navy-foreground hover:bg-navy/95"
+              onClick={handleSaveProfile}
+            >
+              Save changes
+            </Button>
           </div>
         </Card>
 
@@ -223,16 +314,24 @@ const [showChangePassword, setShowChangePassword] = useState(false);
                 )}
               </div>
               <div>
-                <div className="text-[10px] uppercase tracking-widest text-gold font-bold">Kogi State Government · GDU</div>
-                <div className="text-xl font-bold font-display mt-0.5">{me?.fullName || user.name}</div>
-                <div className="text-xs opacity-80">{me?.position || user.position} · {user.department}</div>
+                <div className="text-[10px] uppercase tracking-widest text-gold font-bold">
+                  Kogi State Government · GDU
+                </div>
+                <div className="text-xl font-bold font-display mt-0.5">
+                  {me?.fullName || user.name}
+                </div>
+                <div className="text-xs opacity-80">
+                  {me?.position || user.position} · {user.department}
+                </div>
                 <div className="text-xs font-mono mt-1 opacity-80">{user.staffId}</div>
               </div>
             </div>
             <div className="p-3.5 bg-white rounded-xl flex items-center gap-3.5 shadow-md">
               <QRCode value={user.staffId} size={70} />
               <div className="text-xs text-slate-800">
-                <div className="text-gold font-bold uppercase tracking-wider text-[9px]">Staff ID Card</div>
+                <div className="text-gold font-bold uppercase tracking-wider text-[9px]">
+                  Staff ID Card
+                </div>
                 <div className="font-semibold mt-0.5">{user.staffId}</div>
                 <div className="text-[10px] text-muted-foreground mt-0.5">Scan to verify</div>
               </div>

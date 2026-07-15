@@ -1,8 +1,12 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Bot, X, Send, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useAuth } from "@/lib/auth";
+import { useCollection, uid } from "@/lib/store";
+import type { ChatMessage } from "@/lib/types";
+import insforgeClient from "@/lib/insforgeClient";
 
 const SUGGESTIONS = [
   "How is attendance this month?",
@@ -20,22 +24,128 @@ const MOCK_REPLIES: Record<string, string> = {
   helpdesk: "3 tickets opened today: 1 High (login), 1 Medium (email), 1 Low (printer).",
 };
 
-function reply(q: string) {
+function getBotReply(q: string) {
   const lower = q.toLowerCase();
-  for (const k of Object.keys(MOCK_REPLIES)) if (lower.includes(k)) return MOCK_REPLIES[k];
-  return "I'm a demo AI assistant. I can help with HR, attendance, payroll, helpdesk and workforce insights. (Live AI not connected in this demo.)";
+  for (const k of Object.keys(MOCK_REPLIES)) {
+    if (lower.includes(k)) return MOCK_REPLIES[k];
+  }
+  return null; // Triggers escalation
 }
 
 export function AIAssistant() {
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<{ role: "user" | "ai"; text: string }[]>([
-    { role: "ai", text: "Hello! I'm Delivery AI — your GDU workforce assistant. Ask me anything." },
-  ]);
+  const [chatMessages, setChatMessages] = useCollection("chatMessages");
 
-  const send = (text: string) => {
-    if (!text.trim()) return;
-    setMessages((m) => [...m, { role: "user", text }, { role: "ai", text: reply(text) }]);
+  const myChatbotMessages = useMemo(() => {
+    if (!user) return [];
+    return chatMessages.filter(
+      (m) =>
+        (m.from === user.staffId && m.to === "chatbot") ||
+        (m.from === "chatbot" && m.to === user.staffId)
+    );
+  }, [chatMessages, user]);
+
+  const displayMessages = useMemo(() => {
+    const list = myChatbotMessages.map((m) => ({
+      role: (m.from === "chatbot" ? "ai" : "user") as "ai" | "user",
+      text: m.body,
+    }));
+    if (list.length === 0) {
+      return [
+        {
+          role: "ai" as const,
+          text: "Hello! I'm Delivery AI — your GDU workforce assistant. Ask me anything.",
+        },
+      ];
+    }
+    return list;
+  }, [myChatbotMessages]);
+
+  const send = async (text: string) => {
+    if (!text.trim() || !user) return;
+
+    const userMsgId = uid();
+    const userMsg = {
+      id: userMsgId,
+      from_staff_id: user.staffId,
+      to_staff_id: "chatbot",
+      body: text,
+      created_at: new Date().toISOString(),
+    };
+
+    const replyText = getBotReply(text);
+    let finalReply = replyText || "I've routed this conversation to our support team. A human agent will reply to you shortly.";
+
+    try {
+      // Insert user message to DB
+      await insforgeClient.database.from("chat_messages").insert([userMsg]);
+
+      if (replyText === null) {
+        const botMsgId = uid();
+        const botMsg = {
+          id: botMsgId,
+          from_staff_id: "chatbot",
+          to_staff_id: user.staffId,
+          body: finalReply,
+          created_at: new Date().toISOString(),
+        };
+        await insforgeClient.database.from("chat_messages").insert([botMsg]);
+
+        // Automatically create a support ticket in the DB
+        const ticketId = uid();
+        const ticket = {
+          id: ticketId,
+          subject: `Chatbot Escalation - ${user.name}`,
+          description: `User asked: "${text}". Chatbot was unable to resolve and escalated the conversation.`,
+          category: "Software",
+          priority: "High",
+          status: "Open",
+          raised_by: user.staffId,
+          created_at: new Date().toISOString(),
+        };
+        await insforgeClient.database.from("tickets").insert([ticket]);
+      } else {
+        const botMsgId = uid();
+        const botMsg = {
+          id: botMsgId,
+          from_staff_id: "chatbot",
+          to_staff_id: user.staffId,
+          body: finalReply,
+          created_at: new Date().toISOString(),
+        };
+        await insforgeClient.database.from("chat_messages").insert([botMsg]);
+      }
+    } catch (dbErr) {
+      console.error("Chatbot DB operation failed, using local cache:", dbErr);
+    }
+
+    // Update local state cache
+    setChatMessages([
+      ...chatMessages,
+      {
+        id: userMsgId,
+        from: user.staffId,
+        to: "chatbot",
+        body: text,
+        createdAt: new Date().toISOString(),
+        deliveryStatus: "sent" as const,
+        messageType: "text" as const,
+        read: true,
+      },
+      {
+        id: uid(),
+        from: "chatbot",
+        to: user.staffId,
+        body: finalReply,
+        createdAt: new Date().toISOString(),
+        deliveryStatus: "sent" as const,
+        messageType: "text" as const,
+        read: true,
+      },
+    ] as ChatMessage[]);
+
     setInput("");
   };
 
@@ -65,7 +175,7 @@ export function AIAssistant() {
               </div>
               <div className="leading-tight">
                 <div className="font-semibold text-sm">Delivery AI</div>
-                <div className="text-[10px] opacity-80">Workforce intelligence · Demo</div>
+                <div className="text-[10px] opacity-80">Workforce intelligence · Live Sync</div>
               </div>
               <button
                 onClick={() => setOpen(false)}
@@ -75,7 +185,7 @@ export function AIAssistant() {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-background/50">
-              {messages.map((m, i) => (
+              {displayMessages.map((m, i) => (
                 <div
                   key={i}
                   className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
@@ -89,7 +199,7 @@ export function AIAssistant() {
                   </div>
                 </div>
               ))}
-              {messages.length <= 1 && (
+              {displayMessages.length <= 1 && (
                 <div className="pt-2 space-y-2">
                   <div className="text-[11px] uppercase tracking-wider text-muted-foreground">
                     Try asking

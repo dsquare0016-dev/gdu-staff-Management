@@ -7,14 +7,24 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Upload } from "lucide-react";
+import { Upload, Eye } from "lucide-react";
 import { toast } from "sonner";
 import { ROLES_LIST } from "@/lib/mock/seed";
 import { ChangePasswordModal } from "@/components/ChangePasswordModal";
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import { fileToDataUrl } from "@/lib/branding";
 import { QRCode } from "@/components/QRCode";
 import { Loader } from "@/components/Loader";
+import { calculateProfileCompletion, parseNextOfKin } from "@/lib/utils";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+
 
 export const Route = createFileRoute("/profile")({ component: ProfilePage });
 
@@ -33,10 +43,28 @@ function ProfilePage() {
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [localAccountNumber, setLocalAccountNumber] = useState(me?.accountNumber || "");
 
-  const [localNokName, setLocalNokName] = useState(me?.nextOfKin || "");
-  const [localNokPhone, setLocalNokPhone] = useState(me?.nextOfKinPhone || "");
-  const [localNokRel, setLocalNokRel] = useState(me?.nextOfKinRelationship || "");
-  const [localNokAddress, setLocalNokAddress] = useState(me?.nextOfKinAddress || "");
+  const initialNok = parseNextOfKin(me?.nextOfKin);
+
+  const [localNokName, setLocalNokName] = useState(initialNok.name || me?.nextOfKin || "");
+  const [localNokPhone, setLocalNokPhone] = useState(initialNok.phone || me?.nextOfKinPhone || "");
+  const [localNokRel, setLocalNokRel] = useState(initialNok.relationship || me?.nextOfKinRelationship || "");
+  const [localNokAddress, setLocalNokAddress] = useState(initialNok.address || me?.nextOfKinAddress || "");
+
+  useEffect(() => {
+    if (me) {
+      setLocalName(me.fullName || user?.name || "");
+      setLocalPhone(me.phone || "");
+      setLocalAccountName(me.accountName || "");
+      setLocalBankName(me.bankName || "");
+      setLocalAccountNumber(me.accountNumber || "");
+      
+      const parsedNok = parseNextOfKin(me.nextOfKin);
+      setLocalNokName(parsedNok.name || me.nextOfKin || "");
+      setLocalNokPhone(parsedNok.phone || me.nextOfKinPhone || "");
+      setLocalNokRel(parsedNok.relationship || me.nextOfKinRelationship || "");
+      setLocalNokAddress(parsedNok.address || me.nextOfKinAddress || "");
+    }
+  }, [me]);
 
   if (!user) {
     return <Loader />;
@@ -89,6 +117,14 @@ function ProfilePage() {
   };
 
   const handleSaveProfile = () => {
+    // Package Next of Kin details into a single JSON string for next_of_kin column
+    const nokJson = JSON.stringify({
+      name: localNokName,
+      phone: localNokPhone,
+      relationship: localNokRel,
+      address: localNokAddress,
+    });
+
     // Save personal information edits to staff list
     const nextStaff = staff.map((s) => {
       if (s.staffId === user.staffId) {
@@ -99,7 +135,8 @@ function ProfilePage() {
           accountName: localAccountName,
           bankName: localBankName,
           accountNumber: localAccountNumber,
-          nextOfKin: localNokName,
+          nextOfKin: nokJson,
+          // Keep these for client side state but they will be stripped during database save
           nextOfKinPhone: localNokPhone,
           nextOfKinRelationship: localNokRel,
           nextOfKinAddress: localNokAddress,
@@ -112,26 +149,59 @@ function ProfilePage() {
   };
 
   const roleLabel = ROLES_LIST.find((r) => r.role === user!.role)?.label ?? user!.role;
+  const completion = calculateProfileCompletion(me);
+  const nokDetails = parseNextOfKin(me?.nextOfKin);
 
   return (
     <AppShell title="My Profile">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Left Side: Avatar Card */}
         <Card className="p-6 text-center flex flex-col items-center">
-          <div className="size-28 rounded-full gradient-navy text-navy-foreground flex items-center justify-center text-3xl font-bold overflow-hidden shadow-md">
-            {me?.passport ? (
-              <img src={me.passport} alt={user.name} className="size-full object-cover" />
-            ) : (
-              user.name
-                .split(" ")
-                .map((n) => n[0])
-                .slice(0, 2)
-                .join("")
-            )}
+          {/* Circular Progress Ring wrapping the Avatar */}
+          <div className="size-36 flex items-center justify-center relative mb-4">
+            <svg className="size-36 absolute inset-0" viewBox="0 0 100 100">
+              <circle
+                cx="50"
+                cy="50"
+                r="44"
+                stroke="rgba(212, 175, 55, 0.15)"
+                strokeWidth="6"
+                fill="transparent"
+              />
+              <circle
+                cx="50"
+                cy="50"
+                r="44"
+                stroke="#d4af37"
+                strokeWidth="6"
+                fill="transparent"
+                strokeDasharray="276.4"
+                strokeDashoffset={276.4 - (276.4 * completion) / 100}
+                strokeLinecap="round"
+                transform="rotate(-90 50 50)"
+                className="transition-all duration-500 ease-out"
+              />
+            </svg>
+            <div className="size-28 rounded-full gradient-navy text-navy-foreground flex items-center justify-center text-3xl font-bold overflow-hidden shadow-md z-10">
+              {me?.passport ? (
+                <img src={me.passport} alt={user.name} className="size-full object-cover" />
+              ) : (
+                user.name
+                  .split(" ")
+                  .map((n) => n[0])
+                  .slice(0, 2)
+                  .join("")
+              )}
+            </div>
           </div>
-          <div className="mt-4 font-bold text-lg">{localName}</div>
+
+          <Badge variant="secondary" className="mb-2 bg-gold/10 text-gold hover:bg-gold/20 font-bold border border-gold/20">
+            {completion}% Complete
+          </Badge>
+
+          <div className="font-bold text-lg">{localName}</div>
           <div className="text-sm text-muted-foreground">{me?.position || user.position}</div>
-          <Badge variant="outline" className="mt-3 border-gold/40 text-gold">
+          <Badge variant="outline" className="mt-2 border-gold/40 text-gold">
             {roleLabel}
           </Badge>
 
@@ -167,6 +237,157 @@ function ProfilePage() {
             Update signature
           </Button>
 
+          <Sheet>
+            <SheetTrigger asChild>
+              <Button className="mt-2 w-full bg-navy text-navy-foreground hover:bg-navy/90 font-medium">
+                <Eye className="size-4 mr-2" />
+                View Full Details
+              </Button>
+            </SheetTrigger>
+            <SheetContent className="max-w-xl overflow-y-auto sm:max-w-xl border-l border-gold/20 bg-slate-950 text-slate-100">
+              <SheetHeader className="border-b border-gold/20 pb-4 mb-6">
+                <SheetTitle className="text-gold font-bold text-lg">GDU Staff Profile Details</SheetTitle>
+                <SheetDescription className="text-slate-400 text-xs">
+                  Full registration record for {me?.fullName || user.name}.
+                </SheetDescription>
+              </SheetHeader>
+
+              <div className="space-y-6 mt-6">
+                <div>
+                  <h4 className="font-semibold text-sm text-gold border-b border-gold/10 pb-1.5 mb-3 uppercase tracking-wider">Personal Information</h4>
+                  <div className="grid grid-cols-2 gap-4 text-xs">
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Full Name</span>
+                      <span className="font-semibold text-slate-200">{me?.fullName || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Email Address</span>
+                      <span className="font-semibold text-slate-200">{me?.email || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Phone Number</span>
+                      <span className="font-semibold text-slate-200">{me?.phone || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Gender</span>
+                      <span className="font-semibold text-slate-200">{me?.gender || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Date of Birth</span>
+                      <span className="font-semibold text-slate-200">{me?.dob || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">State of Origin</span>
+                      <span className="font-semibold text-slate-200">{me?.state || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">LGA of Origin</span>
+                      <span className="font-semibold text-slate-200">{me?.lga || "—"}</span>
+                    </div>
+                    <div className="col-span-2">
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Residential Address</span>
+                      <span className="font-semibold text-slate-200">{me?.address || "—"}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h4 className="font-semibold text-sm text-gold border-b border-gold/10 pb-1.5 mb-3 uppercase tracking-wider">Administrative Details</h4>
+                  <div className="grid grid-cols-2 gap-4 text-xs">
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Staff ID</span>
+                      <span className="font-semibold text-slate-200">{me?.staffId || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Department</span>
+                      <span className="font-semibold text-slate-200">{me?.department || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Position</span>
+                      <span className="font-semibold text-slate-200">{me?.position || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Rank</span>
+                      <span className="font-semibold text-slate-200">{me?.rank || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Grade & Step</span>
+                      <span className="font-semibold text-slate-200">{me ? `${me.gradeLevel} · ${me.step}` : "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Current/Mother MDA</span>
+                      <span className="font-semibold text-slate-200">{me?.mda || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Employment Date</span>
+                      <span className="font-semibold text-slate-200">{me?.employmentDate || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Qualification</span>
+                      <span className="font-semibold text-slate-200">{me?.qualification || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Retirement Date</span>
+                      <span className="font-semibold text-slate-200">{me?.retirementDate || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Transfer Status</span>
+                      <span className="font-semibold text-slate-200">{me?.transferStatus || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">NIN</span>
+                      <span className="font-semibold text-slate-200">{me?.nin || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">BVN</span>
+                      <span className="font-semibold text-slate-200">{me?.bvn || "—"}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h4 className="font-semibold text-sm text-gold border-b border-gold/10 pb-1.5 mb-3 uppercase tracking-wider">Payment Details</h4>
+                  <div className="grid grid-cols-2 gap-4 text-xs">
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Account Name</span>
+                      <span className="font-semibold text-slate-200">{me?.accountName || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Bank Name</span>
+                      <span className="font-semibold text-slate-200">{me?.bankName || "—"}</span>
+                    </div>
+                    <div className="col-span-2">
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Account Number</span>
+                      <span className="font-semibold text-slate-200">{me?.accountNumber || "—"}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h4 className="font-semibold text-sm text-gold border-b border-gold/10 pb-1.5 mb-3 uppercase tracking-wider">Next of Kin Details</h4>
+                  <div className="grid grid-cols-2 gap-4 text-xs">
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Next of Kin Name</span>
+                      <span className="font-semibold text-slate-200">{nokDetails.name || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Relationship</span>
+                      <span className="font-semibold text-slate-200">{nokDetails.relationship || me?.nextOfKinRelationship || "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Phone Number</span>
+                      <span className="font-semibold text-slate-200">{nokDetails.phone || me?.nextOfKinPhone || "—"}</span>
+                    </div>
+                    <div className="col-span-2">
+                      <span className="text-slate-400 block uppercase font-medium text-[10px]">Address</span>
+                      <span className="font-semibold text-slate-200">{nokDetails.address || me?.nextOfKinAddress || "—"}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </SheetContent>
+          </Sheet>
+
           {me?.signature && (
             <div className="mt-4 w-full p-2.5 border rounded-xl bg-slate-50/50 dark:bg-slate-900/50">
               <span className="text-[10px] text-muted-foreground uppercase block font-semibold">
@@ -180,6 +401,7 @@ function ProfilePage() {
             </div>
           )}
         </Card>
+
 
         {/* Right Side: Profile Details form */}
         <Card className="p-6 lg:col-span-2">

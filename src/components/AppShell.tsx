@@ -30,6 +30,7 @@ import {
   Laptop,
   Wrench,
   CircleDot,
+  Bot,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -46,10 +47,67 @@ import {
 import { AIAssistant } from "@/components/AIAssistant";
 import { motion, AnimatePresence } from "framer-motion";
 import { useBranding } from "@/lib/branding";
-import { useCollection } from "@/lib/store";
+import { useCollection, useAppSettings } from "@/lib/store";
 import { useRolesAndPermissions } from "@/lib/rolesStore";
 import { Card } from "@/components/ui/card";
 import { Loader } from "@/components/Loader";
+import { calculateProfileCompletion } from "@/lib/utils";
+import { Eye } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+
+
+function FallingRibbons() {
+  const [ribbons, setRibbons] = useState<{ id: number; left: number; delay: number; color: string; duration: number; rotate: number }[]>([]);
+
+  useEffect(() => {
+    const colors = ["#d4af37", "#1e3a8a", "#b5179e", "#4cc9f0", "#f72585", "#7209b7", "#3f37c9"];
+    const arr = Array.from({ length: 60 }).map((_, i) => ({
+      id: i,
+      left: Math.random() * 100,
+      delay: Math.random() * 3,
+      duration: 3 + Math.random() * 4,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      rotate: Math.random() * 360,
+    }));
+    setRibbons(arr);
+  }, []);
+
+  return (
+    <div className="fixed inset-0 pointer-events-none overflow-hidden z-[999]">
+      {ribbons.map((r) => (
+        <div
+          key={r.id}
+          className="absolute top-[-20px] w-2.5 h-8 rounded-sm opacity-80"
+          style={{
+            left: `${r.left}%`,
+            backgroundColor: r.color,
+            animation: `fall ${r.duration}s linear ${r.delay}s infinite`,
+            transform: `rotate(${r.rotate}deg)`,
+          }}
+        />
+      ))}
+      <style>{`
+        @keyframes fall {
+          0% {
+            transform: translateY(0) rotate(0deg);
+            opacity: 1;
+          }
+          100% {
+            transform: translateY(110vh) rotate(720deg);
+            opacity: 0;
+          }
+        }
+      `}</style>
+    </div>
+  );
+}
 
 const NAV: { to: string; label: string; icon: any; perm?: string }[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -61,6 +119,7 @@ const NAV: { to: string; label: string; icon: any; perm?: string }[] = [
   { to: "/nominal-roll", label: "Nominal Roll", icon: ScrollText },
   { to: "/chat", label: "Communication", icon: MessageSquare, perm: "chat_access" },
   { to: "/helpdesk", label: "ICT Helpdesk", icon: LifeBuoy },
+  { to: "/chatbot-handovers", label: "AI Chatbot Handovers", icon: Bot },
   { to: "/announcements", label: "Announcements", icon: Megaphone },
   { to: "/notifications", label: "Notifications", icon: Bell },
   { to: "/documents", label: "Documents", icon: FolderClosed },
@@ -76,6 +135,7 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
   const { user, logout, loading } = useAuth();
   const { branding } = useBranding();
   const [staff] = useCollection("staff");
+  const me = user ? (staff.find((s) => s.staffId === user.staffId) ?? null) : null;
   const [chatMessages] = useCollection("chatMessages");
   const [tickets] = useCollection("tickets");
   const { matrix, roles } = useRolesAndPermissions();
@@ -131,6 +191,95 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
     media.addEventListener("change", listener);
     return () => media.removeEventListener("change", listener);
   }, [theme]);
+
+  const [systemBroadcast, setSystemBroadcast] = useAppSettings<{
+    id: string;
+    message: string;
+    enableRibbons: boolean;
+    createdAt: string;
+  } | null>("system_broadcast", null);
+
+  const [broadcastReads, setBroadcastReads] = useAppSettings<Record<string, string[]>>(
+    "broadcast_reads",
+    {}
+  );
+
+  const [seenCelebrations, setSeenCelebrations] = useAppSettings<Record<string, boolean>>(
+    "seen_celebrations",
+    {}
+  );
+
+  // Profile completion calculation
+  const completion = me ? calculateProfileCompletion(me) : 0;
+
+  const [showNudge, setShowNudge] = useState(false);
+  const [showCelebration, setShowCelebration] = useState(false);
+  const [showBroadcast, setShowBroadcast] = useState(false);
+  const [activeRibbons, setActiveRibbons] = useState(false);
+
+  useEffect(() => {
+    if (loading || !user || !me) return;
+
+    // 1. Check System Broadcast Interceptor
+    if (systemBroadcast && systemBroadcast.id) {
+      const userReads = broadcastReads[user.staffId] || [];
+      if (!userReads.includes(systemBroadcast.id)) {
+        setShowBroadcast(true);
+        if (systemBroadcast.enableRibbons) {
+          setActiveRibbons(true);
+        }
+        return; // Prioritize broadcast modal over profile nudge/celebration
+      }
+    }
+
+    // 2. Check Profile Nudge or Celebration (if no broadcast shown)
+    if (completion < 100) {
+      const dismissed = sessionStorage.getItem("gdu:nudge_dismissed");
+      if (dismissed !== "true") {
+        const timer = setTimeout(() => {
+          setShowNudge(true);
+        }, 1500);
+        return () => clearTimeout(timer);
+      }
+    } else if (completion === 100) {
+      const seen = seenCelebrations[user.staffId] || localStorage.getItem(`gdu:seen_celebration:${user.staffId}`) === "true";
+      if (!seen) {
+        const timer = setTimeout(() => {
+          setShowCelebration(true);
+          setActiveRibbons(true);
+        }, 1500);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [loading, user, me, completion, systemBroadcast, broadcastReads, seenCelebrations]);
+
+  const handleDismissNudge = () => {
+    sessionStorage.setItem("gdu:nudge_dismissed", "true");
+    setShowNudge(false);
+  };
+
+  const handleDismissCelebration = async () => {
+    if (user) {
+      localStorage.setItem(`gdu:seen_celebration:${user.staffId}`, "true");
+      const nextSeen = { ...seenCelebrations, [user.staffId]: true };
+      setSeenCelebrations(nextSeen);
+    }
+    setShowCelebration(false);
+    setActiveRibbons(false);
+  };
+
+  const handleDismissBroadcast = async () => {
+    if (user && systemBroadcast) {
+      const userReads = broadcastReads[user.staffId] || [];
+      const nextReads = {
+        ...broadcastReads,
+        [user.staffId]: [...userReads, systemBroadcast.id],
+      };
+      setBroadcastReads(nextReads);
+    }
+    setShowBroadcast(false);
+    setActiveRibbons(false);
+  };
 
   // Inject Primary / Secondary Brand Colors dynamically
   useEffect(() => {
@@ -235,14 +384,15 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
   const nav = NAV.filter((n) => {
     if (n.to === "/nominal-roll" && (user.role === "staff" || user.role === "adhoc")) return false;
     if (n.to === "/reports" && (user.role === "staff" || user.role === "adhoc")) return false;
+    if (n.to === "/chatbot-handovers" && !["ict", "super_admin"].includes(user.role)) return false;
     return !n.perm || allowed.has(n.perm) || user.role === "super_admin" || user.role === "dg";
   });
 
   const roleLabel = roles.find((r) => r.role === user.role)?.label ?? user.role;
 
   // Resolve current user avatar passport
-  const me = staff.find((s) => s.staffId === user.staffId);
   const avatarUrl = me?.passport || user.avatar;
+
 
   return (
     <div className="min-h-screen flex bg-background">
@@ -449,6 +599,93 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
       </div>
 
       <AIAssistant />
+
+      {activeRibbons && <FallingRibbons />}
+
+      <Dialog open={showNudge} onOpenChange={(open) => { if (!open) handleDismissNudge(); }}>
+        <DialogContent className="max-w-md bg-slate-950 border border-gold/20 text-slate-100 rounded-xl shadow-2xl">
+          <DialogHeader className="text-center">
+            <div className="size-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto mb-4 text-amber-500">
+              <Sparkles className="size-8" />
+            </div>
+            <DialogTitle className="text-gold font-bold text-xl">Complete Your Profile</DialogTitle>
+            <DialogDescription className="text-slate-400 text-sm mt-2">
+              Your profile is currently <span className="text-gold font-bold">{completion}%</span> complete. 
+              Please fill in all details (including Next of Kin, Bank, and signature) to ensure a complete record.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="w-full bg-slate-800 rounded-full h-2.5 my-4 overflow-hidden border border-slate-700">
+            <div className="bg-gold h-full transition-all duration-500" style={{ width: `${completion}%` }} />
+          </div>
+          <DialogFooter className="flex flex-col sm:flex-row gap-2 mt-4">
+            <Button
+              variant="outline"
+              onClick={handleDismissNudge}
+              className="border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-900 w-full sm:w-auto"
+            >
+              Later
+            </Button>
+            <Button
+              onClick={() => {
+                handleDismissNudge();
+                navigate({ to: "/profile" });
+              }}
+              className="bg-gold text-navy hover:bg-gold/90 font-semibold w-full sm:w-auto"
+            >
+              Complete Now
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showCelebration} onOpenChange={(open) => { if (!open) handleDismissCelebration(); }}>
+        <DialogContent className="max-w-md bg-slate-950 border border-gold/20 text-slate-100 rounded-xl shadow-2xl">
+          <DialogHeader className="text-center">
+            <div className="size-20 rounded-full bg-gold/10 border border-gold/40 flex items-center justify-center mx-auto mb-4 text-gold animate-bounce">
+              <Sparkles className="size-10" />
+            </div>
+            <DialogTitle className="text-gold font-bold text-2xl">Congratulations!</DialogTitle>
+            <DialogDescription className="text-slate-300 text-sm mt-2 leading-relaxed">
+              Your profile is 100% complete! Thank you for updating all required records in the Kogi State GDU Staff Portal. 
+              Your digital identity is now fully verified.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-6 flex justify-center">
+            <Button
+              onClick={handleDismissCelebration}
+              className="bg-gold text-navy hover:bg-gold/90 font-bold px-8 py-2 rounded-lg"
+            >
+              Awesome!
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showBroadcast} onOpenChange={(open) => { if (!open) handleDismissBroadcast(); }}>
+        <DialogContent className="max-w-lg bg-slate-950 border border-gold/20 text-slate-100 rounded-xl shadow-2xl">
+          <DialogHeader>
+            <div className="flex items-center gap-2 mb-2">
+              <span className="size-2.5 rounded-full bg-red-500 animate-pulse" />
+              <span className="text-[10px] uppercase font-bold tracking-widest text-red-400">System Broadcast</span>
+            </div>
+            <DialogTitle className="text-gold font-bold text-xl flex items-center gap-2">
+              <Megaphone className="size-5 text-gold" />
+              Official Announcement
+            </DialogTitle>
+            <div className="mt-4 p-4 rounded-lg bg-slate-900 border border-slate-800 text-slate-200 text-sm whitespace-pre-wrap leading-relaxed">
+              {systemBroadcast?.message}
+            </div>
+          </DialogHeader>
+          <DialogFooter className="mt-6">
+            <Button
+              onClick={handleDismissBroadcast}
+              className="bg-navy text-navy-foreground hover:bg-navy/90 font-semibold px-6"
+            >
+              Got it
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

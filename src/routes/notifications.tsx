@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
 import { useCollection } from "@/lib/store";
+import type { Notification as AppNotification } from "@/lib/types";
 import { useAuth } from "@/lib/auth";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,8 @@ const typeColor: Record<string, string> = {
 
 function NotificationsPage() {
   const { user } = useAuth();
-  const [notifs, setNotifs, loading, error] = useCollection("notifications");
+  const [notifRaw, setNotifs, loading, error] = useCollection("notifications");
+  const notifs = notifRaw as AppNotification[];
   const markAll = () => setNotifs(notifs.map((n) => ({ ...n, read: true })));
 
   if (!user) {

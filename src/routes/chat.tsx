@@ -184,25 +184,31 @@ function ChatPage() {
       try {
         const { data, error } = await insforgeClient.database
           .from("chat_messages")
-          .select("*")
+          .select("id, from_staff_id, to_staff_id, body, created_at, attachment_url, attachment_name, attachment_type")
           .order("created_at", { ascending: true });
 
         if (error) throw error;
 
         if (isMounted && data) {
-          const mapped: ChatMessage[] = data.map((db) => ({
-            id: db.id,
-            from: db.from_staff_id,
-            to: db.to_staff_id,
-            body: db.body,
-            createdAt: db.created_at,
-            deliveryStatus: "sent",
-            messageType: db.attachment_url ? "file" : "text",
-            read: true,
-            attachmentUrl: db.attachment_url,
-            attachmentName: db.attachment_name,
-            attachmentType: db.attachment_type,
-          }));
+          const mapped: ChatMessage[] = data.map((db) => {
+            return {
+              id: db.id,
+              from: db.from_staff_id,
+              to: db.to_staff_id,
+              body: db.body || "",
+              createdAt: db.created_at,
+              deliveryStatus: "sent",
+              messageType: db.attachment_url
+                ? db.attachment_type?.startsWith("audio")
+                  ? "voice"
+                  : "file"
+                : "text",
+              read: true,
+              attachmentUrl: db.attachment_url || null,
+              attachmentName: db.attachment_name || (db.attachment_url ? "Attachment" : null),
+              attachmentType: db.attachment_type || null,
+            };
+          });
           setChatMessages(mapped);
         }
       } catch (err) {
@@ -355,6 +361,12 @@ function ChatPage() {
     setCallDuration(0);
     playDialTone();
 
+    if (!navigator.mediaDevices) {
+      stopDialTone();
+      toast.error("Calling is not supported in this browser or requires a secure connection (HTTPS or localhost).");
+      return;
+    }
+
     navigator.mediaDevices
       .getUserMedia({
         video: mode === "video",
@@ -383,6 +395,10 @@ function ChatPage() {
   // Voice note recording helpers
   const startVoiceRecording = async () => {
     try {
+      if (!navigator.mediaDevices) {
+        toast.error("Audio recording is not supported in this browser or requires a secure connection (HTTPS or localhost).");
+        return;
+      }
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       audioChunksRef.current = [];
 
@@ -544,7 +560,7 @@ function ChatPage() {
         id: newMsg.id,
         from_staff_id: newMsg.from,
         to_staff_id: newMsg.to,
-        body: newMsg.body,
+        body: newMsg.body || "",
         created_at: newMsg.createdAt,
         attachment_url: newMsg.attachmentUrl || null,
         attachment_name: newMsg.attachmentName || null,
@@ -553,33 +569,6 @@ function ChatPage() {
 
       const { error } = await insforgeClient.database.from("chat_messages").insert([dbPayload]);
       if (error) throw error;
-
-      // Insert attachment metadata if present
-      if (newMsg.attachmentUrl) {
-        if (newMsg.attachmentType?.startsWith("audio")) {
-          await insforgeClient.database.from("voice_notes").insert([{
-            id: uid(),
-            message_id: newMsg.id,
-            uploaded_by: newMsg.from,
-            duration: recordingDuration || 0,
-            storage_path: newMsg.attachmentUrl,
-            public_url: newMsg.attachmentUrl,
-            created_at: newMsg.createdAt,
-          }]);
-        } else {
-          await insforgeClient.database.from("message_attachments").insert([{
-            id: uid(),
-            message_id: newMsg.id,
-            uploaded_by: newMsg.from,
-            file_name: newMsg.attachmentName || "file",
-            file_type: newMsg.attachmentType || "unknown",
-            file_size: 0,
-            storage_path: newMsg.attachmentUrl,
-            public_url: newMsg.attachmentUrl,
-            created_at: newMsg.createdAt,
-          }]);
-        }
-      }
 
       setChatMessages((prev) =>
         prev.map((m) => (m.id === newMsg.id ? { ...m, deliveryStatus: "sent" } : m)),
@@ -918,7 +907,7 @@ function ChatPage() {
                         ) : (
                           s.fullName
                             .split(" ")
-                            .map((n) => n[0])
+                            .map((n: string) => n[0])
                             .slice(0, 2)
                             .join("")
                         )}
@@ -1061,7 +1050,7 @@ function ChatPage() {
                         ) : (
                           activeContact.fullName
                             .split(" ")
-                            .map((n) => n[0])
+                            .map((n: string) => n[0])
                             .slice(0, 2)
                             .join("")
                         )}
@@ -1200,7 +1189,7 @@ function ChatPage() {
                                 ) : (
                                   senderName
                                     .split(" ")
-                                    .map((n) => n[0])
+                                    .map((n: string) => n[0])
                                     .slice(0, 2)
                                     .join("")
                                 )}
@@ -1586,10 +1575,7 @@ function ChatPage() {
                             try {
                               const { error: uploadError } = await insforgeClient.storage
                                 .from("voice-notes")
-                                .upload(filePath, recordedAudioBlob, {
-                                  contentType: "audio/webm",
-                                  upsert: true,
-                                });
+                                .upload(filePath, recordedAudioBlob);
 
                               if (uploadError) {
                                 console.error("Storage upload error:", uploadError);
@@ -1816,7 +1802,7 @@ function ChatPage() {
               <div className="size-20 rounded-full gradient-navy text-navy-foreground flex items-center justify-center text-xl font-bold ring-4 ring-navy/40 mx-auto">
                 {activeContact?.fullName
                   .split(" ")
-                  .map((n) => n[0])
+                  .map((n: string) => n[0])
                   .slice(0, 2)
                   .join("")}
               </div>

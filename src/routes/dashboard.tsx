@@ -3,7 +3,7 @@ import { AppShell } from "@/components/AppShell";
 import { StatCard } from "@/components/StatCard";
 import { SectionCard } from "@/components/SectionCard";
 import { useAuth, useActiveUserCount } from "@/lib/auth";
-import { useCollection, uid } from "@/lib/store";
+import { useCollection, uid, useAppSettings } from "@/lib/store";
 import {
   Users,
   CheckCircle2,
@@ -87,6 +87,128 @@ const getSalaryForStaff = (s: any) => {
   return base + step * 5000;
 };
 
+const getActiveSalaryForStaff = (s: any, attendanceRecords: any[]) => {
+  const baseSalary = getSalaryForStaff(s);
+  const staffAtt = attendanceRecords.filter((a) => a.staffId === s.staffId);
+  if (staffAtt.length === 0) return 0;
+  const present = staffAtt.filter((a) => a.status === "Present" || a.status === "Late").length;
+  const pct = present / staffAtt.length;
+  return Math.round(baseSalary * pct);
+};
+
+function SystemBroadcastPanel() {
+  const [broadcast, setBroadcast] = useAppSettings<{
+    id: string;
+    message: string;
+    enableRibbons: boolean;
+    createdAt: string;
+  } | null>("system_broadcast", null);
+
+  const [message, setMessage] = useState("");
+  const [enableRibbons, setEnableRibbons] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const handleSend = async () => {
+    if (!message.trim()) {
+      toast.error("Please enter a broadcast message.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const newBroadcast = {
+        id: uid(),
+        message: message.trim(),
+        enableRibbons,
+        createdAt: new Date().toISOString(),
+      };
+      setBroadcast(newBroadcast);
+      toast.success("System broadcast published successfully!");
+      setMessage("");
+      setEnableRibbons(false);
+    } catch (err: any) {
+      toast.error("Failed to publish broadcast: " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleClear = async () => {
+    setLoading(true);
+    try {
+      setBroadcast(null);
+      toast.success("Active broadcast cleared.");
+    } catch (err: any) {
+      toast.error("Failed to clear broadcast: " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <p className="text-xs text-muted-foreground leading-relaxed">
+        Publish an official announcement to all portal users. The message will pop up as an interceptor modal immediately when they navigate or log in.
+      </p>
+      
+      <div className="space-y-2">
+        <Label className="text-xs font-semibold">Broadcast Message</Label>
+        <textarea
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          placeholder="Type the official message here..."
+          className="w-full min-h-[100px] p-3 text-sm rounded-lg border bg-background text-foreground focus:ring-1 focus:ring-gold outline-none resize-y"
+        />
+      </div>
+
+      <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+        <div className="space-y-0.5">
+          <Label className="text-xs font-semibold block cursor-pointer" htmlFor="ribbon-toggle">Enable Celebration Ribbons</Label>
+          <span className="text-[10px] text-muted-foreground block">
+            Animate falling ribbons/confetti over the user's screen during the announcement.
+          </span>
+        </div>
+        <Checkbox
+          id="ribbon-toggle"
+          checked={enableRibbons}
+          onCheckedChange={(checked) => setEnableRibbons(!!checked)}
+          className="border-gold/50 data-[state=checked]:bg-gold data-[state=checked]:text-navy"
+        />
+      </div>
+
+      <div className="flex gap-2 justify-end">
+        {broadcast && (
+          <Button
+            variant="outline"
+            onClick={handleClear}
+            disabled={loading}
+            className="border-red-500/30 text-red-500 hover:bg-red-500/10 hover:text-red-500 h-9 px-4 text-xs font-semibold"
+          >
+            Clear Active Broadcast
+          </Button>
+        )}
+        <Button
+          onClick={handleSend}
+          disabled={loading}
+          className="bg-gold text-navy hover:bg-gold/90 h-9 px-6 text-xs font-bold"
+        >
+          Send Broadcast
+        </Button>
+      </div>
+
+      {broadcast && (
+        <div className="mt-4 p-3.5 rounded-lg border border-gold/10 bg-gold/5 text-xs space-y-1">
+          <div className="font-semibold text-gold uppercase tracking-wider text-[9px]">Active Broadcast</div>
+          <div className="text-muted-foreground font-mono text-[10px]">ID: {broadcast.id}</div>
+          <div className="text-foreground whitespace-pre-wrap mt-1 text-sm bg-background/50 p-2.5 rounded border">{broadcast.message}</div>
+          <div className="text-muted-foreground text-[10px] pt-1">
+            Ribbons: {broadcast.enableRibbons ? "Enabled 🌟" : "Disabled"} · Published: {new Date(broadcast.createdAt).toLocaleString()}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DashboardPage() {
   const { user } = useAuth();
   const activeUserCount = useActiveUserCount();
@@ -95,6 +217,7 @@ function DashboardPage() {
   const [allowances] = useCollection("allowances");
   const [announcements] = useCollection("announcements");
   const [departments] = useCollection("departments");
+  const activeDepts = departments && departments.length > 0 ? departments : DEPARTMENTS;
   const [paymentHistory, setPaymentHistory, loadingPayments, errorPayments] =
     useCollection("paymentHistory");
 
@@ -218,15 +341,15 @@ function DashboardPage() {
 
   // 3. Accounts Dashboard Calculations & Filtering
   const totalPayrollBudget = useMemo(
-    () => staff.reduce((acc, curr) => acc + getSalaryForStaff(curr), 0),
-    [staff],
+    () => staff.reduce((acc, curr) => acc + getActiveSalaryForStaff(curr, attendance), 0),
+    [staff, attendance],
   );
   const totalDisbursedSalaries = useMemo(
     () =>
       staff
         .filter((s) => s.paymentStatus === "Paid")
-        .reduce((acc, curr) => acc + getSalaryForStaff(curr), 0),
-    [staff],
+        .reduce((acc, curr) => acc + getActiveSalaryForStaff(curr, attendance), 0),
+    [staff, attendance],
   );
   const pendingPaymentsCount = useMemo(
     () => staff.filter((s) => (s.paymentStatus || "Pending") === "Pending").length,
@@ -251,11 +374,11 @@ function DashboardPage() {
         return matchesQ && matchesDept && matchesPay && matchesApprove;
       })
       .sort((a: any, b: any) => {
-        if (sortBy === "salary") return getSalaryForStaff(b) - getSalaryForStaff(a);
+        if (sortBy === "salary") return getActiveSalaryForStaff(b, attendance) - getActiveSalaryForStaff(a, attendance);
         if (sortBy === "id") return a.staffId.localeCompare(b.staffId);
         return a.fullName.localeCompare(b.fullName);
       });
-  }, [staff, searchQ, deptFilter, payFilter, approveFilter, sortBy]);
+  }, [staff, attendance, searchQ, deptFilter, payFilter, approveFilter, sortBy]);
 
   if (!user) {
     return <Loader />;
@@ -285,7 +408,7 @@ function DashboardPage() {
     }
 
     const todayDateStr = new Date().toISOString().slice(0, 10);
-    const amount = getSalaryForStaff(processingStaff);
+    const amount = getActiveSalaryForStaff(processingStaff, attendance);
 
     // Prepare state variables
     let finalPayStatus: any = processingStaff.paymentStatus || "Pending";
@@ -547,6 +670,12 @@ function DashboardPage() {
               </ul>
             </SectionCard>
           </div>
+
+          {user?.role === "super_admin" && (
+            <SectionCard title="System Update Broadcast Panel" className="border border-red-500/20 bg-slate-950/20">
+              <SystemBroadcastPanel />
+            </SectionCard>
+          )}
         </div>
       )}
 
@@ -611,7 +740,7 @@ function DashboardPage() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="all">All Departments</SelectItem>
-                        {DEPARTMENTS.map((d) => (
+                        {activeDepts.map((d) => (
                           <SelectItem key={d.id} value={d.name}>
                             {d.name}
                           </SelectItem>
@@ -707,7 +836,8 @@ function DashboardPage() {
                           <div className="text-[11px] text-muted-foreground">{s.position}</div>
                         </td>
                         <td className="p-3 font-semibold text-emerald-700">
-                          ₦{getSalaryForStaff(s).toLocaleString()}
+                          <div>₦{getActiveSalaryForStaff(s, attendance).toLocaleString()}</div>
+                          <div className="text-[10px] text-muted-foreground font-normal">Base: ₦{getSalaryForStaff(s).toLocaleString()}</div>
                         </td>
                         <td className="p-3">
                           <div className="text-xs font-semibold truncate max-w-[120px]">
@@ -1027,7 +1157,7 @@ function DashboardPage() {
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Monthly Salary:</span>{" "}
                     <span className="font-semibold text-emerald-700">
-                      ₦{getSalaryForStaff(viewingStaff).toLocaleString()}
+                      ₦{getActiveSalaryForStaff(viewingStaff, attendance).toLocaleString()}
                     </span>
                   </div>
                   <div className="flex justify-between">

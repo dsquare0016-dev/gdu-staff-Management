@@ -24,6 +24,7 @@ import { Route as HelpdeskRouteImport } from './routes/helpdesk'
 import { Route as DocumentsRouteImport } from './routes/documents'
 import { Route as DepartmentsRouteImport } from './routes/departments'
 import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as ChatbotHandoversRouteImport } from './routes/chatbot-handovers'
 import { Route as ChatRouteImport } from './routes/chat'
 import { Route as AuditLogsRouteImport } from './routes/audit-logs'
 import { Route as AttendanceRouteImport } from './routes/attendance'
@@ -106,6 +107,11 @@ const DashboardRoute = DashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ChatbotHandoversRoute = ChatbotHandoversRouteImport.update({
+  id: '/chatbot-handovers',
+  path: '/chatbot-handovers',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ChatRoute = ChatRouteImport.update({
   id: '/chat',
   path: '/chat',
@@ -144,6 +150,7 @@ export interface FileRoutesByFullPath {
   '/attendance': typeof AttendanceRoute
   '/audit-logs': typeof AuditLogsRoute
   '/chat': typeof ChatRoute
+  '/chatbot-handovers': typeof ChatbotHandoversRoute
   '/dashboard': typeof DashboardRoute
   '/departments': typeof DepartmentsRoute
   '/documents': typeof DocumentsRoute
@@ -167,6 +174,7 @@ export interface FileRoutesByTo {
   '/attendance': typeof AttendanceRoute
   '/audit-logs': typeof AuditLogsRoute
   '/chat': typeof ChatRoute
+  '/chatbot-handovers': typeof ChatbotHandoversRoute
   '/dashboard': typeof DashboardRoute
   '/departments': typeof DepartmentsRoute
   '/documents': typeof DocumentsRoute
@@ -191,6 +199,7 @@ export interface FileRoutesById {
   '/attendance': typeof AttendanceRoute
   '/audit-logs': typeof AuditLogsRoute
   '/chat': typeof ChatRoute
+  '/chatbot-handovers': typeof ChatbotHandoversRoute
   '/dashboard': typeof DashboardRoute
   '/departments': typeof DepartmentsRoute
   '/documents': typeof DocumentsRoute
@@ -216,6 +225,7 @@ export interface FileRouteTypes {
     | '/attendance'
     | '/audit-logs'
     | '/chat'
+    | '/chatbot-handovers'
     | '/dashboard'
     | '/departments'
     | '/documents'
@@ -239,6 +249,7 @@ export interface FileRouteTypes {
     | '/attendance'
     | '/audit-logs'
     | '/chat'
+    | '/chatbot-handovers'
     | '/dashboard'
     | '/departments'
     | '/documents'
@@ -262,6 +273,7 @@ export interface FileRouteTypes {
     | '/attendance'
     | '/audit-logs'
     | '/chat'
+    | '/chatbot-handovers'
     | '/dashboard'
     | '/departments'
     | '/documents'
@@ -286,6 +298,7 @@ export interface RootRouteChildren {
   AttendanceRoute: typeof AttendanceRoute
   AuditLogsRoute: typeof AuditLogsRoute
   ChatRoute: typeof ChatRoute
+  ChatbotHandoversRoute: typeof ChatbotHandoversRoute
   DashboardRoute: typeof DashboardRoute
   DepartmentsRoute: typeof DepartmentsRoute
   DocumentsRoute: typeof DocumentsRoute
@@ -410,6 +423,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/chatbot-handovers': {
+      id: '/chatbot-handovers'
+      path: '/chatbot-handovers'
+      fullPath: '/chatbot-handovers'
+      preLoaderRoute: typeof ChatbotHandoversRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/chat': {
       id: '/chat'
       path: '/chat'
@@ -462,6 +482,7 @@ const rootRouteChildren: RootRouteChildren = {
   AttendanceRoute: AttendanceRoute,
   AuditLogsRoute: AuditLogsRoute,
   ChatRoute: ChatRoute,
+  ChatbotHandoversRoute: ChatbotHandoversRoute,
   DashboardRoute: DashboardRoute,
   DepartmentsRoute: DepartmentsRoute,
   DocumentsRoute: DocumentsRoute,

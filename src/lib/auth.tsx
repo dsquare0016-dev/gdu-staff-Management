@@ -465,7 +465,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Step 1: Disconnect all Realtime channels
     try {
       if (DATABASE_MODE === "supabase") {
-        await insforgeClient.realtime.removeAllChannels();
+        await (insforgeClient.realtime as any).removeAllChannels();
       }
     } catch (e) {
       console.warn("Failed to remove channels:", e);

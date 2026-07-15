@@ -23,7 +23,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Plus, LifeBuoy } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Loader } from "@/components/Loader";
 
@@ -37,6 +37,7 @@ const prio = (p: string) =>
       : p === "Medium"
         ? "bg-amber-500/15 text-amber-700"
         : "bg-emerald-500/15 text-emerald-700";
+
 const stat = (s: string) =>
   s === "Resolved"
     ? "bg-emerald-500/15 text-emerald-700"
@@ -48,7 +49,8 @@ const stat = (s: string) =>
 
 function HelpdeskPage() {
   const { user } = useAuth();
-  const [tickets, setTickets, loading, error] = useCollection("tickets");
+  const [tickets, setTickets, loadingTickets, errorTickets] = useCollection("tickets");
+
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({
     subject: "",
@@ -57,39 +59,20 @@ function HelpdeskPage() {
     description: "",
   });
 
-  // Mark all tickets as read when visiting helpdesk page
-  useEffect(() => {
-    if (!user) return;
-    const hasUnread = tickets.some(
-      (t) =>
-        !t.read &&
-        (user.role === "ict" || user.role === "super_admin" || t.raisedBy === user.staffId),
-    );
-    if (hasUnread) {
-      const updated = tickets.map((t) =>
-        !t.read &&
-        (user.role === "ict" || user.role === "super_admin" || t.raisedBy === user.staffId)
-          ? { ...t, read: true }
-          : t,
-      );
-      setTickets(updated);
-    }
-  }, [user, tickets, setTickets]);
-
   if (!user) {
     return <Loader />;
   }
 
-  if (loading) {
-    return <Loader text="LOADING HELPDESK TICKETS..." />;
+  if (loadingTickets) {
+    return <Loader text="LOADING HELPDESK DATA..." />;
   }
 
-  if (error) {
+  if (errorTickets) {
     return (
       <AppShell title="ICT Helpdesk">
         <div className="p-4 bg-rose-500/10 border border-rose-500/20 text-rose-700 rounded-xl text-sm mb-4">
-          <p className="font-semibold">Failed to retrieve support tickets</p>
-          <p className="text-xs mt-1 text-rose-600">{error}</p>
+          <p className="font-semibold">Failed to retrieve support data</p>
+          <p className="text-xs mt-1 text-rose-600">{errorTickets}</p>
         </div>
       </AppShell>
     );
@@ -115,10 +98,12 @@ function HelpdeskPage() {
     toast.success("Ticket submitted");
   };
 
-  const update = (id: string, status: any) => {
+  const updateStatus = (id: string, status: any) => {
     setTickets(tickets.map((t) => (t.id === id ? { ...t, status, read: false } : t)));
     toast.success(`Ticket ${status}`);
   };
+
+  const isAdmin = user.role === "ict" || user.role === "super_admin";
 
   return (
     <AppShell title="ICT Helpdesk">
@@ -132,6 +117,7 @@ function HelpdeskPage() {
           </Card>
         ))}
       </div>
+
       <Card className="p-4 mb-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="size-10 rounded-xl gradient-gold flex items-center justify-center text-navy">
@@ -207,6 +193,7 @@ function HelpdeskPage() {
           </DialogContent>
         </Dialog>
       </Card>
+
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -238,8 +225,8 @@ function HelpdeskPage() {
                   </td>
                   <td className="p-3 font-mono text-xs">{t.raisedBy}</td>
                   <td className="p-3 text-right">
-                    {(user!.role === "ict" || user!.role === "super_admin") && (
-                      <Select onValueChange={(v) => update(t.id, v)}>
+                    {isAdmin && (
+                      <Select onValueChange={(v) => updateStatus(t.id, v)}>
                         <SelectTrigger className="w-36 ml-auto">
                           <SelectValue placeholder="Update" />
                         </SelectTrigger>

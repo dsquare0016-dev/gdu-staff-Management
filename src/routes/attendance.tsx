@@ -63,6 +63,7 @@ function AttendancePage() {
     timestamp: string;
   } | null>(null);
   const [verifiedStaff, setVerifiedStaff] = useState<Staff | null>(null);
+  const [pendingVerificationStaff, setPendingVerificationStaff] = useState<Staff | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canEdit = user ? ADMIN_EDIT_ROLES.includes(user.role as any) : false;
@@ -122,6 +123,12 @@ function AttendancePage() {
     let activeStream: MediaStream | null = null;
 
     if (cameraActive) {
+      if (!navigator.mediaDevices) {
+        console.error("navigator.mediaDevices is undefined");
+        toast.error("Camera access is not supported in this browser or requires a secure connection (HTTPS or localhost).");
+        setCameraActive(false);
+        return;
+      }
       navigator.mediaDevices
         .getUserMedia({ video: { facingMode: "environment" } })
         .then((stream) => {
@@ -155,6 +162,38 @@ function AttendancePage() {
     }
   }, [cameraStream]);
 
+  // Use a ref to always have latest handler in rAF loop (avoids stale closures)
+  const handleScannedCodeRef = useRef<(codeData: string) => void>(null!);
+
+  const handleScannedCode = (codeData: string) => {
+    // avoid scanning duplicates in quick succession
+    if (verifiedStaff || scanSuccessRecord || pendingVerificationStaff) return;
+
+    const target = staff.find((s) => s.staffId === codeData);
+    if (!target) {
+      toast.error("Attendance Rejected: Unrecognized staff member.");
+      speakText("Attendance Rejected. Unrecognized staff.");
+      return;
+    }
+
+    const todayDateStr = new Date().toISOString().slice(0, 10);
+    const alreadyMarked = attendance.some(
+      (a) => a.staffId === target.staffId && a.date === todayDateStr,
+    );
+
+    if (alreadyMarked) {
+      toast.error("Attendance already taken");
+      speakText("Attendance already taken");
+      return;
+    }
+
+    setPendingVerificationStaff(target);
+    setIsScannerOpen(false); // Close camera scanner to overlay details modal
+  };
+
+  // Keep the ref updated with the latest handler
+  handleScannedCodeRef.current = handleScannedCode;
+
   // QR Code detection frame-by-frame loop
   useEffect(() => {
     let active = true;
@@ -175,14 +214,15 @@ function AttendancePage() {
             inversionAttempts: "dontInvert",
           });
           if (decoded && decoded.data) {
-            handleScannedCode(decoded.data);
+            // Use ref to always call the latest version of the handler
+            handleScannedCodeRef.current(decoded.data);
           }
         }
       }
       animationFrameId = requestAnimationFrame(scanFrame);
     };
 
-    if (cameraStream && !verifiedStaff) {
+    if (cameraStream) {
       animationFrameId = requestAnimationFrame(scanFrame);
     }
 
@@ -190,49 +230,7 @@ function AttendancePage() {
       active = false;
       cancelAnimationFrame(animationFrameId);
     };
-  }, [cameraStream, verifiedStaff]);
-
-  const handleScannedCode = (codeData: string) => {
-    // avoid scanning duplicates in quick succession
-    if (verifiedStaff || scanSuccessRecord) return;
-
-    const target = staff.find((s) => s.staffId === codeData);
-    if (!target) {
-      toast.error(`Invalid QR Code scanned: ${codeData}`);
-      return;
-    }
-
-    const todayDateStr = new Date().toISOString().slice(0, 10);
-    const alreadyMarked = attendance.some(
-      (a) => a.staffId === target.staffId && a.date === todayDateStr,
-    );
-
-    if (!alreadyMarked) {
-      setAttendance([
-        {
-          id: uid(),
-          staffId: target.staffId,
-          date: todayDateStr,
-          status: "Present",
-        },
-        ...attendance,
-      ]);
-      toast.success(`Check-In Approved: ${target.fullName}`);
-    } else {
-      toast.info(`${target.fullName} is already checked in for today`);
-    }
-
-    playBeep();
-    speakText(`Attendance approved for ${target.fullName}`);
-
-    setScanSuccessRecord({
-      name: target.fullName,
-      id: target.staffId,
-      timestamp: new Date().toLocaleTimeString(),
-    });
-    setVerifiedStaff(target);
-    setIsScannerOpen(false); // Close camera scanner to overlay details modal
-  };
+  }, [cameraStream]);
 
   const mark = () => {
     if (!canEdit) {
@@ -241,12 +239,12 @@ function AttendancePage() {
     }
     const foundStaff = staff.find((s) => s.staffId === staffId);
     if (!foundStaff) {
-      toast.error("Invalid staff selected");
+      toast.error("Attendance Rejected: Unrecognized staff member.");
       return;
     }
     const alreadyMarked = attendance.some((a) => a.staffId === staffId && a.date === date);
     if (alreadyMarked) {
-      toast.error(`Already marked attendance for ${foundStaff.fullName} today`);
+      toast.error("Attendance already taken");
       return;
     }
 
@@ -270,43 +268,60 @@ function AttendancePage() {
 
     const target = staff.find((s) => s.staffId === scanStaffId);
     if (!target) {
-      toast.error("Staff record not found");
+      toast.error("Attendance Rejected: Unrecognized staff member.");
       return;
     }
 
     const todayDateStr = new Date().toISOString().slice(0, 10);
 
-    // Add attendance record
     const alreadyMarked = attendance.some(
       (a) => a.staffId === scanStaffId && a.date === todayDateStr,
     );
 
     if (alreadyMarked) {
-      toast.warning(`${target.fullName} is already checked in for today`);
-    } else {
-      setAttendance([
-        {
-          id: uid(),
-          staffId: scanStaffId,
-          date: todayDateStr,
-          status: "Present",
-        },
-        ...attendance,
-      ]);
+      toast.error("Attendance already taken");
+      return;
     }
 
+    setPendingVerificationStaff(target);
+    setIsScannerOpen(false); // Close camera scanner to overlay details modal
+  };
+
+  const confirmPendingVerification = () => {
+    if (!pendingVerificationStaff) return;
+
+    const todayDateStr = new Date().toISOString().slice(0, 10);
+    const alreadyMarked = attendance.some(
+      (a) => a.staffId === pendingVerificationStaff.staffId && a.date === todayDateStr,
+    );
+
+    if (alreadyMarked) {
+      toast.error("Attendance already taken");
+      setPendingVerificationStaff(null);
+      return;
+    }
+
+    setAttendance([
+      {
+        id: uid(),
+        staffId: pendingVerificationStaff.staffId,
+        date: todayDateStr,
+        status: "Present",
+      },
+      ...attendance,
+    ]);
+
     playBeep();
-    speakText(`Attendance approved for ${target.fullName}`);
+    speakText(`Attendance approved for ${pendingVerificationStaff.fullName}`);
 
     setScanSuccessRecord({
-      name: target.fullName,
-      id: target.staffId,
+      name: pendingVerificationStaff.fullName,
+      id: pendingVerificationStaff.staffId,
       timestamp: new Date().toLocaleTimeString(),
     });
-    setVerifiedStaff(target);
-    setIsScannerOpen(false); // Close camera scanner to overlay details modal
-
-    toast.success(`Check-In Approved: ${target.fullName}`);
+    setVerifiedStaff(pendingVerificationStaff);
+    setPendingVerificationStaff(null);
+    toast.success(`Check-In Approved: ${pendingVerificationStaff.fullName}`);
   };
 
   // Monthly Eligibility Calculation
@@ -816,6 +831,75 @@ function AttendancePage() {
               Close Scanner
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Pending Verification Dialog Modal */}
+      <Dialog
+        open={!!pendingVerificationStaff}
+        onOpenChange={(open) => {
+          if (!open) setPendingVerificationStaff(null);
+        }}
+      >
+        <DialogContent className="max-w-md bg-white rounded-3xl p-6 border-slate-100 shadow-2xl text-center">
+          <DialogHeader>
+            <DialogTitle className="text-center font-black text-slate-900 tracking-tight flex items-center justify-center gap-2">
+              <Camera className="size-6 text-navy animate-pulse" />
+              CONFIRM VERIFICATION
+            </DialogTitle>
+          </DialogHeader>
+
+          {pendingVerificationStaff && (
+            <div className="my-4 space-y-5 flex flex-col items-center">
+              <div className="relative size-32 rounded-2xl overflow-hidden border-2 border-navy shadow-md bg-slate-50">
+                {pendingVerificationStaff.passport ? (
+                  <img
+                    src={pendingVerificationStaff.passport}
+                    alt={pendingVerificationStaff.fullName}
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <div className="size-full flex flex-col items-center justify-center text-slate-400 bg-slate-100 font-bold">
+                    <UserCircle className="size-16 text-slate-300" />
+                    <span className="text-[10px] uppercase font-semibold mt-1">No Passport</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5 w-full">
+                <h3 className="text-xl font-black text-slate-900 tracking-tight leading-snug">
+                  {pendingVerificationStaff.fullName}
+                </h3>
+                <p className="text-xs font-semibold text-slate-500">
+                  {pendingVerificationStaff.position} • {pendingVerificationStaff.department}
+                </p>
+                <div className="flex justify-center gap-1.5 pt-1">
+                  <Badge
+                    variant="outline"
+                    className="border-navy/20 text-navy bg-navy/5 text-[10px] uppercase tracking-wider font-bold"
+                  >
+                    Staff ID: {pendingVerificationStaff.staffId}
+                  </Badge>
+                </div>
+              </div>
+
+              <DialogFooter className="w-full flex gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => setPendingVerificationStaff(null)}
+                  className="flex-1 rounded-xl h-11 font-semibold text-xs border-slate-200"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={confirmPendingVerification}
+                  className="flex-1 bg-navy hover:bg-navy/90 text-white rounded-xl h-11 font-semibold text-xs shadow-md"
+                >
+                  Confirm Check-In
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 

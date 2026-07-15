@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
 import { useCollection, uid } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
+import { useMemo } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,7 +31,19 @@ export const Route = createFileRoute("/departments")({ component: DepartmentsPag
 function DepartmentsPage() {
   const { user } = useAuth();
   const [depts, setDepts] = useCollection("departments");
+  const [staff] = useCollection("staff");
   const isSuperAdmin = user?.role === "super_admin";
+
+  // Dynamically compute staff count per department from staff collection
+  const staffCountMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    staff.forEach((s) => {
+      if (s.status === "Active") {
+        map[s.department] = (map[s.department] || 0) + 1;
+      }
+    });
+    return map;
+  }, [staff]);
 
   // Form states
   const [isOpen, setIsOpen] = useState(false);
@@ -159,7 +172,7 @@ function DepartmentsPage() {
                 Active Staff Count
               </div>
               <div className="flex items-center gap-4">
-                <span className="font-bold text-lg text-navy">{d.staffCount}</span>
+                <span className="font-bold text-lg text-navy">{staffCountMap[d.name] ?? d.staffCount ?? 0}</span>
                 {isSuperAdmin && (
                   <div className="flex gap-1 border-l pl-3">
                     <Button

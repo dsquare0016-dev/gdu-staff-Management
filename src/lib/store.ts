@@ -36,13 +36,13 @@ export interface VoiceNote {
   createdAt: string;
 }
 
-export type {
+import type {
   Staff,
   Department,
   AttendanceRecord,
   AllowanceRequest,
   Announcement,
-  Notification,
+  Notification as AppNotif,
   Ticket,
   DocumentItem,
   AuditLog,
@@ -52,6 +52,26 @@ export type {
   ChatGroupMember,
   SystemAlert,
 } from "@/lib/types";
+
+export type {
+  Staff,
+  Department,
+  AttendanceRecord,
+  AllowanceRequest,
+  Announcement,
+  Ticket,
+  DocumentItem,
+  AuditLog,
+  ChatMessage,
+  PaymentHistory,
+  ChatGroup,
+  ChatGroupMember,
+  SystemAlert,
+};
+
+// Export Notification type without conflicting with the browser global
+export type { AppNotif as AppNotification };
+export type { AppNotif as Notification };
 
 export interface OrganogramNode {
   id: string;
@@ -67,7 +87,7 @@ type Seeds = {
   attendance: AttendanceRecord[];
   allowances: AllowanceRequest[];
   announcements: Announcement[];
-  notifications: Notification[];
+  notifications: AppNotif[];
   tickets: Ticket[];
   documents: DocumentItem[];
   auditLogs: AuditLog[];
@@ -82,7 +102,7 @@ type Seeds = {
 };
 
 if (typeof window !== "undefined") {
-  const RESET_VERSION = "20260618_v2";
+  const RESET_VERSION = "20260713_v1";
   const currentReset = localStorage.getItem("gdu:data_reset_ver");
   if (currentReset !== RESET_VERSION) {
     const keysToReset = [
@@ -340,7 +360,28 @@ export function useCollection<K extends keyof Seeds>(key: K) {
           // Do not perform full table upserts on append-only logs like chat messages to avoid primary key conflicts
           if (key === "chatMessages") return;
 
-          const mappedNext = mapObjKeys(next, camelToSnake);
+          let mappedNext = mapObjKeys(next, camelToSnake);
+
+          if (tableName === "staff" && Array.isArray(mappedNext)) {
+            const validColumns = [
+              "id", "staff_id", "full_name", "email", "phone", "rank", "grade_level",
+              "step", "department", "position", "role", "employment_date", "qualification",
+              "gender", "dob", "state", "lga", "address", "next_of_kin", "account_name",
+              "bank_name", "account_number", "status", "passport", "payment_status",
+              "approval_status", "last_payment_date", "signature", "retirement_date",
+              "mda", "psn", "nin", "bvn", "transfer_status"
+            ];
+            mappedNext = mappedNext.map((row: any) => {
+              const cleanRow: any = {};
+              validColumns.forEach((col) => {
+                if (row[col] !== undefined) {
+                  cleanRow[col] = row[col];
+                }
+              });
+              return cleanRow;
+            });
+          }
+
           const { error } = await insforgeClient.database.from(tableName).upsert(mappedNext);
           if (error) throw error;
         } catch (err: any) {

@@ -127,16 +127,7 @@ export const ANNOUNCEMENTS: Announcement[] = [
   },
 ];
 
-export const NOTIFICATIONS: Notification[] = [
-  {
-    id: "n1",
-    title: "Attendance marked",
-    message: "Your attendance for today was recorded.",
-    type: "success",
-    read: false,
-    createdAt: new Date().toISOString(),
-  },
-];
+export const NOTIFICATIONS: Notification[] = [];
 
 export const TICKETS: Ticket[] = [];
 

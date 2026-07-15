@@ -89,7 +89,7 @@ function DocumentsPage() {
 
       const { error: uploadError } = await insforgeClient.storage
         .from("attachments")
-        .upload(filePath, selectedFile, { upsert: true });
+        .upload(filePath, selectedFile);
 
       if (uploadError) {
         toast.error("Failed to upload file to storage.");

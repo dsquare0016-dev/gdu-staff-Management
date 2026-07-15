@@ -50,6 +50,15 @@ const getSalaryForStaff = (s: any) => {
   return base + step * 5000;
 };
 
+const getActiveSalaryForStaff = (s: any, attendanceRecords: any[]) => {
+  const baseSalary = getSalaryForStaff(s);
+  const staffAtt = attendanceRecords.filter((a: any) => a.staffId === s.staffId);
+  if (staffAtt.length === 0) return 0;
+  const present = staffAtt.filter((a: any) => a.status === "Present" || a.status === "Late").length;
+  const pct = present / staffAtt.length;
+  return Math.round(baseSalary * pct);
+};
+
 const PIE_COLORS = [
   "#1f2a55",
   "#3b82f6",
@@ -89,8 +98,8 @@ function ReportsPage() {
   const monthlyPayrollSum = useMemo(() => {
     return staff
       .filter((s: any) => s.status === "Active")
-      .reduce((sum: number, s: any) => sum + getSalaryForStaff(s), 0);
-  }, [staff]);
+      .reduce((sum: number, s: any) => sum + getActiveSalaryForStaff(s, attendance), 0);
+  }, [staff, attendance]);
 
   const activeUsersCount = useMemo(() => {
     return staff.filter((s: any) => s.status === "Active").length;
@@ -558,7 +567,7 @@ function ReportsPage() {
                         .filter(
                           (s: any) => (s.gradeLevel || "").includes(gl) && s.status === "Active",
                         )
-                        .reduce((sum: number, s: any) => sum + getSalaryForStaff(s), 0);
+                        .reduce((sum: number, s: any) => sum + getActiveSalaryForStaff(s, attendance), 0);
                       const avg = count ? Math.round(subtotal / count) : 0;
                       return (
                         <tr key={gl} className="border-b hover:bg-slate-50/40">

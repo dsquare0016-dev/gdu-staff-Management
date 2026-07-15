@@ -12,7 +12,7 @@ import { AppShell } from "@/components/AppShell";
 import { ConfirmModal, type ConfirmVariant } from "@/components/ConfirmModal";
 import { useCollection, uid } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
-import { useMemo, useState, useRef, useCallback } from "react";
+import { useMemo, useState, useRef, useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -92,13 +92,22 @@ const maskSensitive = (val?: string) => {
 function StaffPage() {
   const { user } = useAuth();
   const [staff, setStaff, loading, error] = useCollection("staff");
+  const [departments] = useCollection("departments");
+  const activeDepts = departments && departments.length > 0 ? departments : DEPARTMENTS;
   const [q, setQ] = useState("");
   const [dept, setDept] = useState("all");
   const [role, setRole] = useState("all");
   const [status, setStatus] = useState("all");
   const [transferFilter, setTransferFilter] = useState("all");
   const [viewing, setViewing] = useState<Staff | null>(null);
+  const [viewingRank, setViewingRank] = useState("");
   const [editing, setEditing] = useState<Staff | null>(null);
+
+  useEffect(() => {
+    if (viewing) {
+      setViewingRank(viewing.rank || "");
+    }
+  }, [viewing]);
   const [adding, setAdding] = useState(false);
   // Track which staff row + action is loading
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -632,7 +641,7 @@ function StaffPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Departments</SelectItem>
-                {DEPARTMENTS.map((d) => (
+                {activeDepts.map((d) => (
                   <SelectItem key={d.id} value={d.name}>
                     {d.name}
                   </SelectItem>
@@ -733,7 +742,7 @@ function StaffPage() {
                         ) : (
                           s.fullName
                             .split(" ")
-                            .map((n) => n[0])
+                            .map((n: string) => n[0])
                             .slice(0, 2)
                             .join("")
                         )}
@@ -988,7 +997,7 @@ function StaffPage() {
                     ) : (
                       viewing.fullName
                         .split(" ")
-                        .map((n) => n[0])
+                        .map((n: string) => n[0])
                         .slice(0, 2)
                         .join("")
                     )}
@@ -1032,7 +1041,6 @@ function StaffPage() {
                     Phone: viewing.phone,
                     Department: viewing.department,
                     "Mother MDA": viewing.mda || "—",
-                    Rank: viewing.rank,
                     Grade: `${viewing.gradeLevel} · ${viewing.step}`,
                     Employed: viewing.employmentDate,
                     "Retirement Date": viewing.retirementDate || "—",
@@ -1075,6 +1083,42 @@ function StaffPage() {
                       />
                     </div>
                   )}
+                </Card>
+
+                {/* Dedicated Separate Form Specific to Rank */}
+                <Card className="p-4 col-span-1 md:col-span-3 border border-navy/20 bg-muted/5 shadow-sm mt-2">
+                  <h4 className="font-bold text-navy text-xs mb-2">Staff Rank Assignment</h4>
+                  <div className="flex gap-3 items-end">
+                    <div className="flex-1">
+                      <Label className="text-xs text-muted-foreground">Grade Rank Title</Label>
+                      <Input
+                        value={viewingRank}
+                        onChange={(e) => setViewingRank(e.target.value)}
+                        placeholder="e.g. Director, Assistant Director, Officer I"
+                        className="h-9 mt-1"
+                      />
+                    </div>
+                    <Button
+                      onClick={async () => {
+                        const { error } = await insforgeClient.database
+                          .from("staff")
+                          .update({ rank: viewingRank })
+                          .eq("id", viewing.id);
+                        if (error) {
+                          toast.error("Failed to update rank in database.");
+                        } else {
+                          setStaff(
+                            staff.map((s) => (s.id === viewing.id ? { ...s, rank: viewingRank } : s))
+                          );
+                          setViewing({ ...viewing, rank: viewingRank });
+                          toast.success("Staff rank updated successfully!");
+                        }
+                      }}
+                      className="bg-navy text-navy-foreground hover:bg-navy/95 h-9 text-xs"
+                    >
+                      Update Rank
+                    </Button>
+                  </div>
                 </Card>
               </div>
             </>
@@ -1173,6 +1217,9 @@ function StaffFormDialog({
   canReassignRoles?: boolean;
   nextStaffId?: string;
 }) {
+  const [departments] = useCollection("departments");
+  const activeDepts = departments && departments.length > 0 ? departments : DEPARTMENTS;
+
   const [data, setData] = useState<Partial<Staff>>(
     initial ?? {
       staffId: nextStaffId,
@@ -1212,12 +1259,12 @@ function StaffFormDialog({
       toast.error("Transfer Status is required");
       return;
     }
-    if (data.nin && !/^\d{15}$/.test(data.nin)) {
-      toast.error("NIN must be exactly 15 digits");
+    if (data.nin && !/^\d{11}$/.test(data.nin)) {
+      toast.error("NIN must be exactly 11 digits");
       return;
     }
-    if (data.bvn && !/^\d{15}$/.test(data.bvn)) {
-      toast.error("BVN must be exactly 15 digits");
+    if (data.bvn && !/^\d{11}$/.test(data.bvn)) {
+      toast.error("BVN must be exactly 11 digits");
       return;
     }
     if (newPassword && newPassword.length < 6) {
@@ -1407,7 +1454,7 @@ function StaffFormDialog({
                   <SelectValue placeholder="Select Department" />
                 </SelectTrigger>
                 <SelectContent>
-                  {DEPARTMENTS.map((d) => (
+                  {activeDepts.map((d) => (
                     <SelectItem key={d.id} value={d.name}>
                       {d.name}
                     </SelectItem>
@@ -1416,11 +1463,19 @@ function StaffFormDialog({
               </Select>
             </div>
             <div>
-              <Label className="text-xs">Position/Rank</Label>
+              <Label className="text-xs">Position</Label>
               <Input
                 value={data.position || ""}
                 onChange={(e) => setData({ ...data, position: e.target.value })}
-                placeholder="e.g. Senior Officer"
+                placeholder="e.g. Director of Finance, ICT Specialist"
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Rank</Label>
+              <Input
+                value={data.rank || ""}
+                onChange={(e) => setData({ ...data, rank: e.target.value })}
+                placeholder="e.g. Director, Assistant Director, Officer I"
               />
             </div>
             <div>
@@ -1646,8 +1701,8 @@ function StaffFormDialog({
                   if (canSeeSensitive) setData({ ...data, nin: e.target.value });
                 }}
                 disabled={!canSeeSensitive}
-                placeholder="15-digit NIN"
-                maxLength={15}
+                placeholder="11-digit NIN"
+                maxLength={11}
               />
             </div>
             <div>
@@ -1658,8 +1713,8 @@ function StaffFormDialog({
                   if (canSeeSensitive) setData({ ...data, bvn: e.target.value });
                 }}
                 disabled={!canSeeSensitive}
-                placeholder="15-digit BVN"
-                maxLength={15}
+                placeholder="11-digit BVN"
+                maxLength={11}
               />
             </div>
           </div>

@@ -209,7 +209,15 @@ function ChatPage() {
               attachmentType: db.attachment_type || null,
             };
           });
-          setChatMessages(mapped);
+          setChatMessages((prev) => {
+            // Keep local failed or sending messages that are not yet returned by the database fetch
+            const pendingMessages = prev.filter(
+              (m) =>
+                (m.deliveryStatus === "failed" || m.deliveryStatus === "sending") &&
+                !mapped.some((dbMsg) => dbMsg.id === m.id)
+            );
+            return [...mapped, ...pendingMessages];
+          });
         }
       } catch (err) {
         console.error("Failed to fetch messages:", err);

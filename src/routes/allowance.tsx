@@ -70,6 +70,12 @@ const DEFAULT_RULES: AllowanceRules = {
   ],
 };
 
+export const getAllowanceForStaff = (s: any, baseAmount: number) => {
+  const level = parseInt(s.gradeLevel?.replace(/\D/g, "")) || 8;
+  const step = parseInt(s.step?.replace(/\D/g, "")) || 1;
+  return baseAmount + (level - 8) * 5000 + (step - 1) * 1000;
+};
+
 function AllowancePage() {
   const { user } = useAuth();
   const [allowances, setAllowances, loadingAllowances, errorAllowances] =
@@ -116,6 +122,9 @@ function AllowancePage() {
     }
   };
 
+  const staffMember = staff.find((s) => s.staffId === user?.staffId);
+  const myAllowance = staffMember ? getAllowanceForStaff(staffMember, rules.amount) : rules.amount;
+
   // Eligibility Evaluation based on current rules
   const myAtt = user ? attendance.filter((a) => a.staffId === user.staffId) : [];
   const present = myAtt.filter((a) => a.status !== "Absent").length;
@@ -148,7 +157,7 @@ function AllowancePage() {
 
   if (error) {
     return (
-      <AppShell title="Monthly Allowance & Payroll">
+      <AppShell title="Monthly Allowances">
         <div className="p-4 text-red-600 bg-red-100 rounded">
           Failed to load allowance dashboard: {error}
         </div>
@@ -189,7 +198,7 @@ function AllowancePage() {
         staffName: user!.name,
         month: currentMonth,
         attendancePct: pct,
-        amount: rules.amount,
+        amount: myAllowance,
         status: "Pending",
         createdAt: new Date().toISOString(),
       },
@@ -230,7 +239,7 @@ function AllowancePage() {
   };
 
   return (
-    <AppShell title="Monthly Allowance & Payroll">
+    <AppShell title="Monthly Allowances">
       {/* Super Admin Allowance Configuration Panel */}
       {user.role === "super_admin" && (
         <Card className="p-6 mb-6 border border-navy/20 bg-muted/10 shadow-sm">
@@ -353,7 +362,7 @@ function AllowancePage() {
           <div className="flex flex-col items-end gap-2">
             <div className="text-xs text-muted-foreground">
               Allowance Payout:{" "}
-              <span className="font-bold text-foreground">₦{rules.amount.toLocaleString()}</span>
+              <span className="font-bold text-foreground">₦{myAllowance.toLocaleString()}</span>
             </div>
             <Button
               onClick={request}

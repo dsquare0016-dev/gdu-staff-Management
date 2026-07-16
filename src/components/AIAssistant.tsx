@@ -4,48 +4,31 @@ import { Bot, X, Send, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
-import { useCollection, uid } from "@/lib/store";
+import { useCollection, useAppSettings, uid } from "@/lib/store";
 import type { ChatMessage } from "@/lib/types";
 import insforgeClient from "@/lib/insforgeClient";
-
-const SUGGESTIONS = [
-  "How is attendance this month?",
-  "Show pending allowance requests",
-  "Find staff in ICT department",
-  "Summarize today's helpdesk tickets",
-];
-
-const MOCK_REPLIES: Record<string, string> = {
-  attendance:
-    "Average attendance this month is 87%. 6 staff are below the 80% allowance threshold.",
-  allowance:
-    "There are 4 pending allowance requests awaiting Accounts approval, totalling ₦340,000.",
-  staff: "ICT and Operations has 8 active staff, led by Samuel Adekunle.",
-  helpdesk: "3 tickets opened today: 1 High (login), 1 Medium (email), 1 Low (printer).",
-};
-
-function getBotReply(q: string) {
-  const lower = q.toLowerCase();
-  for (const k of Object.keys(MOCK_REPLIES)) {
-    if (lower.includes(k)) return MOCK_REPLIES[k];
-  }
-  return null; // Triggers escalation
-}
 
 export function AIAssistant() {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [chatMessages, setChatMessages] = useCollection("chatMessages");
+  const [closedChats] = useAppSettings<Record<string, string>>("closed_chats", {});
 
   const myChatbotMessages = useMemo(() => {
     if (!user) return [];
-    return chatMessages.filter(
-      (m) =>
+    const closedTime = closedChats[user.staffId];
+    return chatMessages.filter((m) => {
+      const match =
         (m.from === user.staffId && m.to === "chatbot") ||
-        (m.from === "chatbot" && m.to === user.staffId)
-    );
-  }, [chatMessages, user]);
+        (m.from === "chatbot" && m.to === user.staffId);
+      if (!match) return false;
+      if (closedTime && new Date(m.createdAt).getTime() <= new Date(closedTime).getTime()) {
+        return false;
+      }
+      return true;
+    });
+  }, [chatMessages, user, closedChats]);
 
   const displayMessages = useMemo(() => {
     const list = myChatbotMessages.map((m) => ({
@@ -56,12 +39,12 @@ export function AIAssistant() {
       return [
         {
           role: "ai" as const,
-          text: "Hello! I'm Delivery AI — your GDU workforce assistant. Ask me anything.",
+          text: `Hello! I'm your GDU Staff Chat Assistant.\n\nYour session details:\nName: ${user?.name || "N/A"}\nStaff ID: ${user?.staffId || "N/A"}\nEmail: ${user?.email || "N/A"}\n\nType your message below to connect with a support representative from ICT or Super Admin.`,
         },
       ];
     }
     return list;
-  }, [myChatbotMessages]);
+  }, [myChatbotMessages, user]);
 
   const send = async (text: string) => {
     if (!text.trim() || !user) return;
@@ -75,48 +58,9 @@ export function AIAssistant() {
       created_at: new Date().toISOString(),
     };
 
-    const replyText = getBotReply(text);
-    let finalReply = replyText || "I've routed this conversation to our support team. A human agent will reply to you shortly.";
-
     try {
       // Insert user message to DB
       await insforgeClient.database.from("chat_messages").insert([userMsg]);
-
-      if (replyText === null) {
-        const botMsgId = uid();
-        const botMsg = {
-          id: botMsgId,
-          from_staff_id: "chatbot",
-          to_staff_id: user.staffId,
-          body: finalReply,
-          created_at: new Date().toISOString(),
-        };
-        await insforgeClient.database.from("chat_messages").insert([botMsg]);
-
-        // Automatically create a support ticket in the DB
-        const ticketId = uid();
-        const ticket = {
-          id: ticketId,
-          subject: `Chatbot Escalation - ${user.name}`,
-          description: `User asked: "${text}". Chatbot was unable to resolve and escalated the conversation.`,
-          category: "Software",
-          priority: "High",
-          status: "Open",
-          raised_by: user.staffId,
-          created_at: new Date().toISOString(),
-        };
-        await insforgeClient.database.from("tickets").insert([ticket]);
-      } else {
-        const botMsgId = uid();
-        const botMsg = {
-          id: botMsgId,
-          from_staff_id: "chatbot",
-          to_staff_id: user.staffId,
-          body: finalReply,
-          created_at: new Date().toISOString(),
-        };
-        await insforgeClient.database.from("chat_messages").insert([botMsg]);
-      }
     } catch (dbErr) {
       console.error("Chatbot DB operation failed, using local cache:", dbErr);
     }
@@ -129,16 +73,6 @@ export function AIAssistant() {
         from: user.staffId,
         to: "chatbot",
         body: text,
-        createdAt: new Date().toISOString(),
-        deliveryStatus: "sent" as const,
-        messageType: "text" as const,
-        read: true,
-      },
-      {
-        id: uid(),
-        from: "chatbot",
-        to: user.staffId,
-        body: finalReply,
         createdAt: new Date().toISOString(),
         deliveryStatus: "sent" as const,
         messageType: "text" as const,
@@ -194,27 +128,12 @@ export function AIAssistant() {
                     className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${
                       m.role === "user" ? "bg-navy text-navy-foreground" : "bg-card border"
                     }`}
+                    style={{ whiteSpace: "pre-line" }}
                   >
                     {m.text}
                   </div>
                 </div>
               ))}
-              {displayMessages.length <= 1 && (
-                <div className="pt-2 space-y-2">
-                  <div className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                    Try asking
-                  </div>
-                  {SUGGESTIONS.map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => send(s)}
-                      className="block w-full text-left text-xs px-3 py-2 rounded-lg bg-muted hover:bg-accent transition"
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
             <form
               onSubmit={(e) => {

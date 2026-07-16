@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
-import { useCollection } from "@/lib/store";
+import { useCollection, useAppSettings } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -42,21 +42,40 @@ import {
 
 export const Route = createFileRoute("/reports")({ component: ReportsPage });
 
-// Helper to calculate dynamic salaries
-const getSalaryForStaff = (s: any) => {
-  const level = parseInt(s.gradeLevel?.replace(/\D/g, "")) || 8;
-  const step = parseInt(s.step?.replace(/\D/g, "")) || 1;
-  const base = level * 18000 + 60000;
-  return base + step * 5000;
+interface AllowanceRules {
+  amount: number;
+  minAttendance: number;
+  eligibleRoles: string[];
+  eligibleDepartments: string[];
+}
+
+const DEFAULT_RULES: AllowanceRules = {
+  amount: 80000,
+  minAttendance: 80,
+  eligibleRoles: ["staff", "ict", "admin", "accounts", "technical_assistant", "dg"],
+  eligibleDepartments: [
+    "ICT Department",
+    "Accounts & Finance",
+    "Executive Office",
+    "Human Resources",
+    "DG Office",
+    "Registry & Records",
+  ],
 };
 
-const getActiveSalaryForStaff = (s: any, attendanceRecords: any[]) => {
-  const baseSalary = getSalaryForStaff(s);
+const getAllowanceForStaff = (s: any, baseAmount: number) => {
+  const level = parseInt(s.gradeLevel?.replace(/\D/g, "")) || 8;
+  const step = parseInt(s.step?.replace(/\D/g, "")) || 1;
+  return baseAmount + (level - 8) * 5000 + (step - 1) * 1000;
+};
+
+const getActiveAllowanceForStaff = (s: any, baseAmount: number, attendanceRecords: any[]) => {
+  const baseAllowance = getAllowanceForStaff(s, baseAmount);
   const staffAtt = attendanceRecords.filter((a: any) => a.staffId === s.staffId);
   if (staffAtt.length === 0) return 0;
   const present = staffAtt.filter((a: any) => a.status === "Present" || a.status === "Late").length;
   const pct = present / staffAtt.length;
-  return Math.round(baseSalary * pct);
+  return Math.round(baseAllowance * pct);
 };
 
 const PIE_COLORS = [
@@ -78,8 +97,11 @@ function ReportsPage() {
   const [allowances] = useCollection("allowances");
   const [departments] = useCollection("departments");
 
+  const [rules] = useAppSettings<AllowanceRules>("allowance_rules", DEFAULT_RULES);
+  const baseAllowanceAmount = rules?.amount ?? 80000;
+
   // Tab State
-  const [activeTab, setActiveTab] = useState<"overview" | "staff" | "attendance" | "payroll">(
+  const [activeTab, setActiveTab] = useState<"overview" | "staff" | "attendance" | "allowance">(
     "overview",
   );
   const [timeFilter, setTimeFilter] = useState("This Month");
@@ -95,23 +117,66 @@ function ReportsPage() {
   ).length;
   const todayPct = totalStaffCount > 0 ? Math.round((presentToday / totalStaffCount) * 100) : 0;
 
-  const monthlyPayrollSum = useMemo(() => {
+  const monthlyAllowanceSum = useMemo(() => {
     return staff
-      .filter((s: any) => s.status === "Active")
-      .reduce((sum: number, s: any) => sum + getActiveSalaryForStaff(s, attendance), 0);
-  }, [staff, attendance]);
+      .filter(
+        (s: any) =>
+          s.status === "Active" &&
+          (rules.eligibleRoles?.includes(s.role) ?? true) &&
+          (rules.eligibleDepartments?.includes(s.department) ?? true),
+      )
+      .reduce((sum: number, s: any) => sum + getAllowanceForStaff(s, baseAllowanceAmount), 0);
+  }, [staff, baseAllowanceAmount, rules]);
 
   const activeUsersCount = useMemo(() => {
     return staff.filter((s: any) => s.status === "Active").length;
   }, [staff]);
 
-  // Chart 1: Attendance Trend (Weekly)
-  const attendanceTrendData = [
-    { name: "Week 1", Present: 85, Absent: 10, Late: 5 },
-    { name: "Week 2", Present: 88, Absent: 7, Late: 5 },
-    { name: "Week 3", Present: 82, Absent: 12, Late: 6 },
-    { name: "Week 4", Present: 90, Absent: 6, Late: 4 },
-  ];
+  // Chart 1: Attendance Trend (Weekly) from database records
+  const attendanceTrendData = useMemo(() => {
+    const weeks = [
+      { name: "Week 1", Present: 0, Absent: 0, Late: 0 },
+      { name: "Week 2", Present: 0, Absent: 0, Late: 0 },
+      { name: "Week 3", Present: 0, Absent: 0, Late: 0 },
+      { name: "Week 4", Present: 0, Absent: 0, Late: 0 },
+    ];
+
+    if (!attendance || attendance.length === 0) {
+      return weeks;
+    }
+
+    const now = new Date();
+    const oneDay = 24 * 60 * 60 * 1000;
+
+    attendance.forEach((a: any) => {
+      if (!a.date) return;
+      const recordDate = new Date(a.date);
+      const diffDays = Math.floor((now.getTime() - recordDate.getTime()) / oneDay);
+      
+      let weekIdx = -1;
+      if (diffDays >= 0 && diffDays < 7) {
+        weekIdx = 3; // Week 4 (current week)
+      } else if (diffDays >= 7 && diffDays < 14) {
+        weekIdx = 2; // Week 3
+      } else if (diffDays >= 14 && diffDays < 21) {
+        weekIdx = 1; // Week 2
+      } else if (diffDays >= 21 && diffDays < 28) {
+        weekIdx = 0; // Week 1
+      }
+
+      if (weekIdx !== -1) {
+        if (a.status === "Present") {
+          weeks[weekIdx].Present += 1;
+        } else if (a.status === "Late") {
+          weeks[weekIdx].Late += 1;
+        } else if (a.status === "Absent") {
+          weeks[weekIdx].Absent += 1;
+        }
+      }
+    });
+
+    return weeks;
+  }, [attendance]);
 
   // Chart 2: Staff Distribution (By Department Donut Chart)
   const deptDistributionData = useMemo(() => {
@@ -121,17 +186,39 @@ function ReportsPage() {
     }).filter((x: any) => x.value > 0);
   }, [staff, departments]);
 
-  // Chart 3: Payroll Trend (Monthly expenditure)
-  const payrollTrendData = useMemo(() => {
-    const months = ["Feb", "Mar", "Apr", "May", "Jun"];
-    return months.map((m: string, idx: number) => {
-      const factor = 0.94 + idx * 0.015; // Simulate slight growth over months
+  // Chart 3: Allowance Trend (Monthly paid/approved expenditure) from DB
+  const allowanceTrendData = useMemo(() => {
+    const paidAllowances = allowances.filter((a: any) => a.status === "Paid" || a.status === "Approved");
+    const monthsMap: Record<string, number> = {};
+    
+    paidAllowances.forEach((a: any) => {
+      const m = a.month; // e.g. "2026-07"
+      monthsMap[m] = (monthsMap[m] || 0) + Number(a.amount);
+    });
+    
+    const monthsKeys = Object.keys(monthsMap).sort();
+    if (monthsKeys.length === 0) {
+      // Return 0 for the last 5 months
+      const defaultMonths = [];
+      for (let i = 4; i >= 0; i--) {
+        const d = new Date();
+        d.setMonth(d.getMonth() - i);
+        const label = d.toLocaleString("default", { month: "short" });
+        defaultMonths.push({ name: label, Expenditure: 0 });
+      }
+      return defaultMonths;
+    }
+    
+    return monthsKeys.map((m) => {
+      const [year, monthStr] = m.split("-");
+      const d = new Date(parseInt(year), parseInt(monthStr) - 1, 1);
+      const name = d.toLocaleString("default", { month: "short" }) + " " + year.slice(-2);
       return {
-        name: m,
-        Expenditure: Math.round(monthlyPayrollSum * factor),
+        name,
+        Expenditure: monthsMap[m]
       };
     });
-  }, [monthlyPayrollSum]);
+  }, [allowances]);
 
   if (!user || user.role === "staff" || user.role === "adhoc") {
     return (
@@ -155,7 +242,7 @@ function ReportsPage() {
 
   const handleExport = () => {
     // Generate simple reports CSV/Excel simulation
-    const content = `GDU Workforce Analytics Report - ${timeFilter}\nRun Date: ${new Date().toLocaleString()}\n\nTotal Staff: ${totalStaffCount}\nToday Attendance: ${todayPct}%\nMonthly Payroll: ₦${monthlyPayrollSum.toLocaleString()}\nActive Users: ${activeUsersCount}\n`;
+    const content = `GDU Workforce Analytics Report - ${timeFilter}\nRun Date: ${new Date().toLocaleString()}\n\nTotal Staff: ${totalStaffCount}\nToday Attendance: ${todayPct}%\nMonthly Allowances: ₦${monthlyAllowanceSum.toLocaleString()}\nActive Users: ${activeUsersCount}\n`;
     const blob = new Blob([content], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -240,14 +327,14 @@ function ReportsPage() {
             </div>
           </Card>
 
-          {/* Card 3: Monthly Payroll */}
+          {/* Card 3: Monthly Allowances */}
           <Card className="shadow-sm border-slate-100 bg-amber-50/20 dark:bg-amber-950/10 dark:border-amber-950/20 p-4 flex items-center justify-between">
             <div>
               <span className="text-xs font-semibold text-muted-foreground block">
-                Monthly Payroll
+                Monthly Allowances
               </span>
               <span className="text-2xl font-extrabold font-display tracking-tight text-amber-600 dark:text-amber-400 mt-1 block">
-                ₦{monthlyPayrollSum.toLocaleString()}
+                ₦{monthlyAllowanceSum.toLocaleString()}
               </span>
             </div>
             <div className="size-10 rounded-full bg-amber-100/40 dark:bg-amber-900/20 flex items-center justify-center text-amber-600">
@@ -277,11 +364,11 @@ function ReportsPage() {
             { id: "overview", label: "Overview" },
             { id: "staff", label: "Staff Analytics" },
             { id: "attendance", label: "Attendance" },
-            { id: "payroll", label: "Payroll" },
+            { id: "allowance", label: "Allowance Summary" },
           ].map((tab: any) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => setActiveTab(tab.id as any)}
               className={`px-4 py-2 text-xs font-semibold uppercase tracking-wider border-b-2 -mb-px transition duration-200 ${
                 activeTab === tab.id
                   ? "border-navy text-navy font-bold dark:border-gold dark:text-gold"
@@ -365,18 +452,18 @@ function ReportsPage() {
               </CardContent>
             </Card>
 
-            {/* 3. Payroll Trend Card */}
+            {/* 3. Allowance Trend Card */}
             <Card className="col-span-12 lg:col-span-6 shadow-sm">
               <CardHeader className="pb-2">
                 <CardTitle className="text-base font-bold text-slate-800 dark:text-slate-100">
-                  Payroll Trend
+                  Allowance Trend
                 </CardTitle>
-                <p className="text-xs text-muted-foreground">Monthly payroll expenditure</p>
+                <p className="text-xs text-muted-foreground">Monthly allowance expenditure</p>
               </CardHeader>
               <CardContent className="pt-4">
                 <div className="h-64">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={payrollTrendData} margin={{ left: -10 }}>
+                    <BarChart data={allowanceTrendData} margin={{ left: -10 }}>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
                       <XAxis dataKey="name" fontSize={9} />
                       <YAxis fontSize={9} />
@@ -446,7 +533,7 @@ function ReportsPage() {
                     <tr className="border-b">
                       <th className="text-left p-4">Department</th>
                       <th className="text-left p-4">Staff Count</th>
-                      <th className="text-left p-4">Payroll Distribution</th>
+                      <th className="text-left p-4">Allowance Distribution</th>
                       <th className="text-left p-4">Status</th>
                     </tr>
                   </thead>
@@ -456,9 +543,16 @@ function ReportsPage() {
                     ) : (
                     departments.map((d: any) => {
                       const count = staff.filter((s: any) => s.department === d.name).length;
-                      const deptPayroll = staff
-                        .filter((s: any) => s.department === d.name && s.status === "Active")
-                        .reduce((sum: number, s: any) => sum + getSalaryForStaff(s), 0);
+                      const deptStaffIds = staff
+                        .filter((s: any) => s.department === d.name)
+                        .map((s: any) => s.staffId);
+                      const deptPaidAllowances = allowances.filter(
+                        (a: any) => deptStaffIds.includes(a.staffId) && a.status === "Paid"
+                      );
+                      const deptAllowance = deptPaidAllowances.reduce(
+                        (sum: number, a: any) => sum + Number(a.amount),
+                        0
+                      );
                       return (
                         <tr key={d.id} className="border-b hover:bg-slate-50/40">
                           <td className="p-4 font-semibold text-slate-800 dark:text-slate-200">
@@ -466,7 +560,7 @@ function ReportsPage() {
                           </td>
                           <td className="p-4 font-mono font-medium">{count} Staff</td>
                           <td className="p-4 font-mono font-semibold text-emerald-700">
-                            ₦{deptPayroll.toLocaleString()}
+                            ₦{deptAllowance.toLocaleString()}
                           </td>
                           <td className="p-4">
                             <Badge className="bg-emerald-500/10 text-emerald-700">Active</Badge>
@@ -518,13 +612,13 @@ function ReportsPage() {
                             })}
                           </td>
                           <td className="p-4 text-center text-emerald-600 font-bold">
-                            {dayAtt.length ? present : 8}
+                            {present}
                           </td>
                           <td className="p-4 text-center text-amber-600 font-bold">
-                            {dayAtt.length ? late : 2}
+                            {late}
                           </td>
                           <td className="p-4 text-center text-rose-600 font-bold">
-                            {dayAtt.length ? absent : 0}
+                            {absent}
                           </td>
                           <td className="p-4 text-right">
                             <Badge className="bg-emerald-500/10 text-emerald-700">
@@ -541,11 +635,11 @@ function ReportsPage() {
           </Card>
         )}
 
-        {/* Tab 4: Payroll Summary */}
-        {activeTab === "payroll" && (
+        {/* Tab 4: Allowance Summary */}
+        {activeTab === "allowance" && (
           <Card className="shadow-sm">
             <CardHeader>
-              <CardTitle className="text-lg font-bold">Payroll Expenditure Breakdown</CardTitle>
+              <CardTitle className="text-lg font-bold">Allowance Expenditure Breakdown</CardTitle>
             </CardHeader>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
@@ -554,8 +648,8 @@ function ReportsPage() {
                     <tr className="border-b">
                       <th className="text-left p-4">Rank Grade</th>
                       <th className="text-left p-4">Staff Count</th>
-                      <th className="text-left p-4">Average Salary</th>
-                      <th className="text-right p-4">Subtotal Expenditure</th>
+                      <th className="text-left p-4">Average Allowance</th>
+                      <th className="text-right p-4">Subtotal Allowance</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -563,12 +657,17 @@ function ReportsPage() {
                       const count = staff.filter((s: any) =>
                         (s.gradeLevel || "").includes(gl),
                       ).length;
-                      const subtotal = staff
-                        .filter(
-                          (s: any) => (s.gradeLevel || "").includes(gl) && s.status === "Active",
-                        )
-                        .reduce((sum: number, s: any) => sum + getActiveSalaryForStaff(s, attendance), 0);
-                      const avg = count ? Math.round(subtotal / count) : 0;
+                      
+                      const glStaffIds = staff
+                        .filter((s: any) => (s.gradeLevel || "").includes(gl))
+                        .map((s: any) => s.staffId);
+                      
+                      const glPaid = allowances.filter(
+                        (a: any) => glStaffIds.includes(a.staffId) && a.status === "Paid"
+                      );
+                      
+                      const subtotal = glPaid.reduce((sum: number, a: any) => sum + Number(a.amount), 0);
+                      const avg = glPaid.length ? Math.round(subtotal / glPaid.length) : 0;
                       return (
                         <tr key={gl} className="border-b hover:bg-slate-50/40">
                           <td className="p-4 font-semibold">{gl}</td>

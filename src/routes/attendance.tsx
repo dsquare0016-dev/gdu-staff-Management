@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
 import { useCollection, uid } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
+import insforgeClient from "@/lib/insforgeClient";
+import { DATABASE_MODE } from "@/config/databaseMode";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +22,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import {
@@ -48,6 +51,7 @@ function AttendancePage() {
   const [staff, _, loadingStaff, errorStaff] = useCollection("staff");
   const [attendance, setAttendance, loadingAttendance, errorAttendance] =
     useCollection("attendance");
+  const [notifications, setNotifications] = useCollection("notifications");
   const [staffId, setStaffId] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [status, setStatus] = useState<"Present" | "Late" | "Absent">("Present");
@@ -67,6 +71,23 @@ function AttendancePage() {
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canEdit = user ? ADMIN_EDIT_ROLES.includes(user.role as any) : false;
+
+  // Export Modal States
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  const [exportTimeframe, setExportTimeframe] = useState<"all" | "daily" | "weekly" | "monthly">("all");
+  const [exportDate, setExportDate] = useState(new Date().toISOString().slice(0, 10));
+  const [exportMonth, setExportMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [exportStartDate, setExportStartDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 6);
+    return d.toISOString().slice(0, 10);
+  });
+  const [exportEndDate, setExportEndDate] = useState(new Date().toISOString().slice(0, 10));
+  const [exportStatuses, setExportStatuses] = useState({
+    Present: true,
+    Late: true,
+    Absent: true,
+  });
 
   // Sound feedback
   const playBeep = () => {
@@ -169,10 +190,28 @@ function AttendancePage() {
     // avoid scanning duplicates in quick succession
     if (verifiedStaff || scanSuccessRecord || pendingVerificationStaff) return;
 
+    if (!codeData || !codeData.trim()) {
+      toast.error("Scan failed: No valid QR signature detected.");
+      speakText("Scan failed. No valid signature.");
+      return;
+    }
+
     const target = staff.find((s) => s.staffId === codeData);
     if (!target) {
       toast.error("Attendance Rejected: Unrecognized staff member.");
       speakText("Attendance Rejected. Unrecognized staff.");
+      return;
+    }
+
+    if (!staffId) {
+      toast.error("Please select a staff member in the UI before scanning.");
+      speakText("Please select a staff member first.");
+      return;
+    }
+
+    if (codeData !== staffId) {
+      toast.error("Verification Rejected: Scanned QR does not match the selected user's profile.");
+      speakText("Verification Rejected. QR profile mismatch.");
       return;
     }
 
@@ -232,7 +271,7 @@ function AttendancePage() {
     };
   }, [cameraStream]);
 
-  const mark = () => {
+  const mark = async () => {
     if (!canEdit) {
       toast.error("Only Admin / ICT / Super Admin can edit attendance.");
       return;
@@ -248,9 +287,10 @@ function AttendancePage() {
       return;
     }
 
+    const attId = uid();
     setAttendance([
       {
-        id: uid(),
+        id: attId,
         staffId,
         date,
         status,
@@ -258,6 +298,34 @@ function AttendancePage() {
       ...attendance,
     ]);
     toast.success(`Recorded ${status} attendance for ${foundStaff.fullName}`);
+
+    // Insert real system notification
+    const notifId = uid();
+    const newNotif = {
+      id: notifId,
+      title: "Attendance marked",
+      message: `Recorded ${status} attendance for ${foundStaff.fullName} today.`,
+      type: "success" as const,
+      read: false,
+      createdAt: new Date().toISOString(),
+    };
+    if (DATABASE_MODE === "supabase") {
+      try {
+        await insforgeClient.database.from("notifications").insert([
+          {
+            id: notifId,
+            title: newNotif.title,
+            message: newNotif.message,
+            type: newNotif.type,
+            read: false,
+            created_at: newNotif.createdAt,
+          }
+        ]);
+      } catch (e) {
+        console.error("Failed to insert notification:", e);
+      }
+    }
+    setNotifications([newNotif, ...notifications]);
   };
 
   const handleSimulateScan = () => {
@@ -269,6 +337,16 @@ function AttendancePage() {
     const target = staff.find((s) => s.staffId === scanStaffId);
     if (!target) {
       toast.error("Attendance Rejected: Unrecognized staff member.");
+      return;
+    }
+
+    if (!staffId) {
+      toast.error("Please select a staff member in the UI before scanning.");
+      return;
+    }
+
+    if (scanStaffId !== staffId) {
+      toast.error("Verification Rejected: Scanned QR does not match the selected user's profile.");
       return;
     }
 
@@ -287,7 +365,7 @@ function AttendancePage() {
     setIsScannerOpen(false); // Close camera scanner to overlay details modal
   };
 
-  const confirmPendingVerification = () => {
+  const confirmPendingVerification = async () => {
     if (!pendingVerificationStaff) return;
 
     const todayDateStr = new Date().toISOString().slice(0, 10);
@@ -301,9 +379,10 @@ function AttendancePage() {
       return;
     }
 
+    const attId = uid();
     setAttendance([
       {
-        id: uid(),
+        id: attId,
         staffId: pendingVerificationStaff.staffId,
         date: todayDateStr,
         status: "Present",
@@ -320,6 +399,35 @@ function AttendancePage() {
       timestamp: new Date().toLocaleTimeString(),
     });
     setVerifiedStaff(pendingVerificationStaff);
+
+    // Insert real system notification
+    const notifId = uid();
+    const newNotif = {
+      id: notifId,
+      title: "Attendance Check-In Approved",
+      message: `${pendingVerificationStaff.fullName} checked in via QR Scanner today.`,
+      type: "success" as const,
+      read: false,
+      createdAt: new Date().toISOString(),
+    };
+    if (DATABASE_MODE === "supabase") {
+      try {
+        await insforgeClient.database.from("notifications").insert([
+          {
+            id: notifId,
+            title: newNotif.title,
+            message: newNotif.message,
+            type: newNotif.type,
+            read: false,
+            created_at: newNotif.createdAt,
+          }
+        ]);
+      } catch (e) {
+        console.error("Failed to insert QR notification:", e);
+      }
+    }
+    setNotifications([newNotif, ...notifications]);
+
     setPendingVerificationStaff(null);
     toast.success(`Check-In Approved: ${pendingVerificationStaff.fullName}`);
   };
@@ -374,9 +482,36 @@ function AttendancePage() {
   }
 
   // Data Export Helpers
+  // Filtering logic for exports
+  const getFilteredAttendanceForExport = () => {
+    return attendance.filter((a) => {
+      // 1. Filter by Status
+      if (a.status === "Present" && !exportStatuses.Present) return false;
+      if (a.status === "Late" && !exportStatuses.Late) return false;
+      if (a.status === "Absent" && !exportStatuses.Absent) return false;
+
+      // 2. Filter by Timeframe
+      if (exportTimeframe === "daily") {
+        return a.date === exportDate;
+      }
+      if (exportTimeframe === "weekly") {
+        return a.date >= exportStartDate && a.date <= exportEndDate;
+      }
+      if (exportTimeframe === "monthly") {
+        return a.date.startsWith(exportMonth);
+      }
+      return true; // "all"
+    });
+  };
+
   const handleExportCSV = () => {
+    const filtered = getFilteredAttendanceForExport();
+    if (filtered.length === 0) {
+      toast.error("No records found for the selected export filters.");
+      return;
+    }
     const headers = ["Staff ID", "Full Name", "Department", "Date", "Status"];
-    const rows = attendance.map((a) => {
+    const rows = filtered.map((a) => {
       const s = staff.find((x) => x.staffId === a.staffId);
       return [a.staffId, s?.fullName || "Unknown", s?.department || "Unknown", a.date, a.status];
     });
@@ -387,7 +522,7 @@ function AttendancePage() {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `gdu_attendance_report_${date}.csv`);
+    link.setAttribute("download", `gdu_attendance_report_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -395,7 +530,11 @@ function AttendancePage() {
   };
 
   const handleExportExcel = () => {
-    // Generates XML-based spreadsheet readable directly by Excel
+    const filtered = getFilteredAttendanceForExport();
+    if (filtered.length === 0) {
+      toast.error("No records found for the selected export filters.");
+      return;
+    }
     const s = staff;
     const tableHeader = `<tr>
       <th>Staff ID</th>
@@ -404,7 +543,7 @@ function AttendancePage() {
       <th>Date</th>
       <th>Status</th>
     </tr>`;
-    const tableRows = attendance
+    const tableRows = filtered
       .map((a) => {
         const emp = s.find((x) => x.staffId === a.staffId);
         return `<tr>
@@ -430,7 +569,7 @@ function AttendancePage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `gdu_attendance_report_${date}.xls`;
+    link.download = `gdu_attendance_report_${new Date().toISOString().slice(0, 10)}.xls`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -438,13 +577,18 @@ function AttendancePage() {
   };
 
   const handlePrintPDF = () => {
+    const filtered = getFilteredAttendanceForExport();
+    if (filtered.length === 0) {
+      toast.error("No records found for the selected export filters.");
+      return;
+    }
     const printWindow = window.open("", "_blank");
     if (!printWindow) {
       toast.error("Failed to open print window. Please allow popups.");
       return;
     }
 
-    const rows = attendance
+    const rows = filtered
       .map((a) => {
         const emp = staff.find((x) => x.staffId === a.staffId);
         return `
@@ -596,19 +740,13 @@ function AttendancePage() {
               <p className="text-xs text-muted-foreground mt-0.5">Aggregated login reports</p>
             </div>
             <div className="flex gap-1.5">
-              <Button variant="outline" size="sm" onClick={handleExportCSV}>
-                CSV
-              </Button>
-              <Button variant="outline" size="sm" onClick={handleExportExcel}>
-                Excel
-              </Button>
               <Button
                 variant="outline"
                 size="sm"
-                onClick={handlePrintPDF}
+                onClick={() => setIsExportModalOpen(true)}
                 className="flex items-center gap-1"
               >
-                <FileDown className="size-3.5" /> PDF
+                <FileDown className="size-3.5" /> Export Report
               </Button>
             </div>
           </div>
@@ -829,6 +967,154 @@ function AttendancePage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsScannerOpen(false)}>
               Close Scanner
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Export Report Configuration Dialog Modal */}
+      <Dialog open={isExportModalOpen} onOpenChange={setIsExportModalOpen}>
+        <DialogContent className="max-w-md bg-white rounded-3xl p-6 border-slate-100 shadow-2xl text-slate-800">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-navy text-lg font-bold">
+              <FileDown className="size-5 text-gold" /> Export Attendance Report
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="my-4 space-y-4">
+            {/* Timeframe Type Select */}
+            <div>
+              <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                Timeframe
+              </label>
+              <Select value={exportTimeframe} onValueChange={(v: any) => setExportTimeframe(v)}>
+                <SelectTrigger className="bg-background">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Time</SelectItem>
+                  <SelectItem value="daily">Daily (Specific Date)</SelectItem>
+                  <SelectItem value="weekly">Weekly (Date Range)</SelectItem>
+                  <SelectItem value="monthly">Monthly (Specific Month)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Timeframe Specific Inputs based on selection */}
+            {exportTimeframe === "daily" && (
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                  Select Date
+                </label>
+                <input
+                  type="date"
+                  value={exportDate}
+                  onChange={(e) => setExportDate(e.target.value)}
+                  className="w-full h-10 rounded-md border px-3 text-sm bg-background text-foreground"
+                />
+              </div>
+            )}
+
+            {exportTimeframe === "weekly" && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                    Start Date
+                  </label>
+                  <input
+                    type="date"
+                    value={exportStartDate}
+                    onChange={(e) => setExportStartDate(e.target.value)}
+                    className="w-full h-10 rounded-md border px-3 text-sm bg-background text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                    End Date
+                  </label>
+                  <input
+                    type="date"
+                    value={exportEndDate}
+                    onChange={(e) => setExportEndDate(e.target.value)}
+                    className="w-full h-10 rounded-md border px-3 text-sm bg-background text-foreground"
+                  />
+                </div>
+              </div>
+            )}
+
+            {exportTimeframe === "monthly" && (
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                  Select Month
+                </label>
+                <input
+                  type="month"
+                  value={exportMonth}
+                  onChange={(e) => setExportMonth(e.target.value)}
+                  className="w-full h-10 rounded-md border px-3 text-sm bg-background text-foreground"
+                />
+              </div>
+            )}
+
+            {/* Status Filter Checkboxes */}
+            <div>
+              <label className="block text-xs font-bold uppercase text-slate-500 mb-2">
+                Filter by Status
+              </label>
+              <div className="flex gap-4">
+                <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                  <Checkbox
+                    checked={exportStatuses.Present}
+                    onCheckedChange={(checked) =>
+                      setExportStatuses((prev) => ({ ...prev, Present: !!checked }))
+                    }
+                  />
+                  Present
+                </label>
+                <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                  <Checkbox
+                    checked={exportStatuses.Late}
+                    onCheckedChange={(checked) =>
+                      setExportStatuses((prev) => ({ ...prev, Late: !!checked }))
+                    }
+                  />
+                  Late
+                </label>
+                <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                  <Checkbox
+                    checked={exportStatuses.Absent}
+                    onCheckedChange={(checked) =>
+                      setExportStatuses((prev) => ({ ...prev, Absent: !!checked }))
+                    }
+                  />
+                  Absent
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="flex flex-col sm:flex-row gap-2 mt-4">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportCSV}
+              className="flex-1 rounded-xl h-10 font-semibold text-xs"
+            >
+              Export CSV
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportExcel}
+              className="flex-1 rounded-xl h-10 font-semibold text-xs"
+            >
+              Export Excel
+            </Button>
+            <Button
+              onClick={handlePrintPDF}
+              className="flex-1 bg-navy hover:bg-navy/90 text-white rounded-xl h-10 font-semibold text-xs"
+            >
+              Print PDF
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -275,9 +275,9 @@ export function useCollection<K extends keyof Seeds>(key: K) {
     let active = true;
     const tableName = mapKeyToTable(key);
 
-    async function loadData() {
+    async function loadData(isSilent = false) {
       try {
-        setLoading(true);
+        if (!isSilent) setLoading(true);
         const { data: dbData, error } = await insforgeClient.database
           .from(tableName)
           .select("*")
@@ -326,14 +326,14 @@ export function useCollection<K extends keyof Seeds>(key: K) {
       }
     }
 
-    loadData();
+    loadData(false);
 
     let intervalId: any;
     if (
       DATABASE_MODE === "supabase" &&
       ["chatMessages", "chatGroups", "chatGroupMembers"].includes(key)
     ) {
-      intervalId = setInterval(loadData, 5000);
+      intervalId = setInterval(() => loadData(true), 5000);
     }
 
     return () => {
@@ -409,6 +409,20 @@ export function useAppSettings<T>(key: string, defaultState: T) {
   const [loading, setLoading] = useState(DATABASE_MODE === "supabase");
   const [error, setError] = useState<string | null>(null);
 
+  // Sync state between different useAppSettings instances
+  useEffect(() => {
+    const handleUpdate = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      if (customEvent.detail && customEvent.detail.key === key) {
+        setData(customEvent.detail.next);
+      }
+    };
+    window.addEventListener("gdu:settings_updated", handleUpdate);
+    return () => {
+      window.removeEventListener("gdu:settings_updated", handleUpdate);
+    };
+  }, [key]);
+
   useEffect(() => {
     if (DATABASE_MODE === "mock") {
       setData(read(key, defaultState));
@@ -417,9 +431,9 @@ export function useAppSettings<T>(key: string, defaultState: T) {
     }
 
     let active = true;
-    async function loadData() {
+    async function loadData(isSilent = false) {
       try {
-        setLoading(true);
+        if (!isSilent) setLoading(true);
         const { data: dbData, error: dbError } = await insforgeClient.database
           .from("app_settings")
           .select("value")
@@ -450,16 +464,25 @@ export function useAppSettings<T>(key: string, defaultState: T) {
       }
     }
 
-    loadData();
+    loadData(false);
+
+    let intervalId: any;
+    if (DATABASE_MODE === "supabase") {
+      intervalId = setInterval(() => loadData(true), 5000);
+    }
 
     return () => {
       active = false;
+      if (intervalId) clearInterval(intervalId);
     };
   }, [key]);
 
   const update = useCallback(
     async (next: T) => {
       setData(next);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("gdu:settings_updated", { detail: { key, next } }));
+      }
       if (DATABASE_MODE === "mock") {
         write(key, next);
         return;

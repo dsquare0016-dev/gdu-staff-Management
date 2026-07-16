@@ -138,7 +138,13 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
   const me = user ? (staff.find((s) => s.staffId === user.staffId) ?? null) : null;
   const [chatMessages] = useCollection("chatMessages");
   const [tickets] = useCollection("tickets");
+  const [notifications] = useCollection("notifications");
+  const [announcements] = useCollection("announcements");
   const { matrix, roles } = useRolesAndPermissions();
+
+  const unreadNotificationsCount = user
+    ? notifications.filter((n) => !n.read).length
+    : 0;
 
   // Unread badge counts calculation
   const unreadChatsCount = user
@@ -216,6 +222,36 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
   const [showCelebration, setShowCelebration] = useState(false);
   const [showBroadcast, setShowBroadcast] = useState(false);
   const [activeRibbons, setActiveRibbons] = useState(false);
+
+  const [activeAnnouncement, setActiveAnnouncement] = useState<any>(null);
+
+  useEffect(() => {
+    if (loading || !user || !announcements || announcements.length === 0) return;
+
+    // Find the latest published announcement
+    const published = announcements.filter((a: any) => a.published);
+    if (published.length === 0) return;
+
+    const seenKey = `gdu:seen_announcements:${user.staffId}`;
+    const seenIds = JSON.parse(localStorage.getItem(seenKey) || "[]");
+
+    const unseen = published.find((a: any) => !seenIds.includes(a.id));
+    if (unseen) {
+      setActiveAnnouncement(unseen);
+    }
+  }, [loading, user, announcements]);
+
+  const handleDismissAnnouncement = () => {
+    if (user && activeAnnouncement) {
+      const seenKey = `gdu:seen_announcements:${user.staffId}`;
+      const seenIds = JSON.parse(localStorage.getItem(seenKey) || "[]");
+      if (!seenIds.includes(activeAnnouncement.id)) {
+        seenIds.push(activeAnnouncement.id);
+        localStorage.setItem(seenKey, JSON.stringify(seenIds));
+      }
+    }
+    setActiveAnnouncement(null);
+  };
 
   useEffect(() => {
     if (loading || !user || !me) return;
@@ -430,6 +466,8 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
               badgeCount = unreadChatsCount;
             } else if (item.to === "/helpdesk") {
               badgeCount = pendingTicketsCount;
+            } else if (item.to === "/notifications") {
+              badgeCount = unreadNotificationsCount;
             }
 
             return (
@@ -513,7 +551,9 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
             <Button variant="ghost" size="icon" className="relative" asChild>
               <Link to="/notifications">
                 <Bell className="size-5" />
-                <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-gold" />
+                {unreadNotificationsCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-gold" />
+                )}
               </Link>
             </Button>
             <DropdownMenu>
@@ -682,6 +722,35 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
               className="bg-navy text-navy-foreground hover:bg-navy/90 font-semibold px-6"
             >
               Got it
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!activeAnnouncement}
+        onOpenChange={(open) => {
+          if (!open) handleDismissAnnouncement();
+        }}
+      >
+        <DialogContent className="max-w-md bg-slate-950 border border-gold/20 text-slate-100 rounded-xl shadow-2xl">
+          <DialogHeader className="text-center">
+            <div className="size-16 rounded-2xl bg-gold/10 border border-gold/30 flex items-center justify-center mx-auto mb-4 text-gold">
+              <Megaphone className="size-8" />
+            </div>
+            <DialogTitle className="text-gold font-bold text-xl">
+              {activeAnnouncement?.title}
+            </DialogTitle>
+            <DialogDescription className="text-slate-300 text-sm mt-3 leading-relaxed whitespace-pre-line">
+              {activeAnnouncement?.body}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-6">
+            <Button
+              onClick={handleDismissAnnouncement}
+              className="bg-gold text-navy hover:bg-gold/90 font-semibold w-full"
+            >
+              Acknowledge Announcement
             </Button>
           </DialogFooter>
         </DialogContent>

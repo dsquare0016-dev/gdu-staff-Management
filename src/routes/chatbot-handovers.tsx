@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
-import { useCollection, uid } from "@/lib/store";
+import { useCollection, useAppSettings, uid } from "@/lib/store";
 import type { ChatMessage } from "@/lib/types";
 import { useAuth } from "@/lib/auth";
 import { Card } from "@/components/ui/card";
@@ -23,18 +23,19 @@ function ChatbotHandoversPage() {
 
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [replyInput, setReplyInput] = useState("");
+  const [closedChats, setClosedChats] = useAppSettings<Record<string, string>>("closed_chats", {});
 
   const chatbotSessions = useMemo(() => {
     const uniqueIds = new Set<string>();
     chatMessages.forEach((m) => {
-      if (m.from === "chatbot" && m.to !== "chatbot") uniqueIds.add(m.to);
-      if (m.to === "chatbot" && m.from !== "chatbot") uniqueIds.add(m.from);
+      const staffId = m.from === "chatbot" ? m.to : m.to === "chatbot" ? m.from : null;
+      if (staffId && staffId !== "chatbot") {
+        const closedTime = closedChats[staffId];
+        if (!closedTime || new Date(m.createdAt).getTime() > new Date(closedTime).getTime()) {
+          uniqueIds.add(staffId);
+        }
+      }
     });
-
-    // Auto-fill currently logged-in user if the chat history is empty, to enable instant developer/user testing
-    if (uniqueIds.size === 0 && user) {
-      uniqueIds.add(user.staffId);
-    }
 
     return Array.from(uniqueIds).map((staffId) => {
       const s = staff.find((x) => x.staffId === staffId);
@@ -45,7 +46,7 @@ function ChatbotHandoversPage() {
         position: s?.position || (staffId === user?.staffId ? user.position : "Staff"),
       };
     });
-  }, [chatMessages, staff, user]);
+  }, [chatMessages, staff, user, closedChats]);
 
   // Set default selected session to first one
   useEffect(() => {
@@ -61,17 +62,39 @@ function ChatbotHandoversPage() {
 
   const selectedSessionMessages = useMemo(() => {
     if (!selectedSessionId) return [];
+    const closedTime = closedChats[selectedSessionId];
     return chatMessages
-      .filter(
-        (m) =>
+      .filter((m) => {
+        const match =
           (m.from === selectedSessionId && m.to === "chatbot") ||
-          (m.from === "chatbot" && m.to === selectedSessionId)
-      )
+          (m.from === "chatbot" && m.to === selectedSessionId);
+        if (!match) return false;
+        if (closedTime && new Date(m.createdAt).getTime() <= new Date(closedTime).getTime()) {
+          return false;
+        }
+        return true;
+      })
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-  }, [chatMessages, selectedSessionId]);
+  }, [chatMessages, selectedSessionId, closedChats]);
 
   if (!user) {
     return <Loader />;
+  }
+
+  // Secure route to Superadmin / Admin / ICT
+  if (!["super_admin", "ict", "admin"].includes(user.role)) {
+    return (
+      <AppShell title="Access Denied">
+        <div className="flex flex-col items-center justify-center min-h-[400px]">
+          <Card className="max-w-md p-8 text-center border-slate-100 shadow-xl rounded-3xl bg-white">
+            <h2 className="text-xl font-black text-rose-600 tracking-tight">Access Denied</h2>
+            <p className="text-sm text-slate-500 font-medium mt-2 leading-relaxed">
+              You do not have the required administrative permissions to access the AI Chatbot Handovers dashboard.
+            </p>
+          </Card>
+        </div>
+      </AppShell>
+    );
   }
 
   const loading = loadingChats || loadingStaff;
@@ -172,7 +195,7 @@ function ChatbotHandoversPage() {
         <Card className="col-span-2 p-4 flex flex-col h-full border">
           {selectedSessionId ? (
             <>
-              <div className="border-b pb-3 mb-3 flex items-center justify-between">
+              <div className="border-b pb-3 mb-3 flex items-center justify-between gap-4 flex-wrap">
                 <div>
                   <h4 className="font-bold text-navy text-sm">
                     Chat Session: {selectedStaff?.fullName || selectedSessionId}
@@ -181,6 +204,28 @@ function ChatbotHandoversPage() {
                     {selectedStaff ? `${selectedStaff.department} · ${selectedStaff.position} (ID: ${selectedSessionId})` : 'Viewing chatbot history'}
                   </p>
                 </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 border-rose-500/40 text-rose-700 hover:bg-rose-50"
+                  onClick={async () => {
+                    if (!selectedSessionId) return;
+                    const confirmClose = window.confirm("Are you sure you want to close this chatbot session? This will archive active messages and start a new session.");
+                    if (!confirmClose) return;
+                    try {
+                      await setClosedChats({
+                        ...closedChats,
+                        [selectedSessionId]: new Date().toISOString()
+                      });
+                      toast.success("Conversation closed successfully");
+                      setSelectedSessionId(null);
+                    } catch (err) {
+                      toast.error("Failed to close conversation");
+                    }
+                  }}
+                >
+                  Close Conversation
+                </Button>
               </div>
 
               <div className="flex-1 overflow-y-auto space-y-3 pr-2 mb-4 bg-muted/20 p-3 rounded-2xl border">

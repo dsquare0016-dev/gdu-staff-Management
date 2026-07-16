@@ -41,6 +41,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               .maybeSingle();
 
             if (profileData) {
+              // Sync mock ID with actual Auth UUID if they mismatch
+              if (profileData.id !== authData.user.id) {
+                try {
+                  const { syncStaffId } = await import("@/functions/syncStaffId");
+                  const syncRes = await syncStaffId({
+                    data: {
+                      staffId: profileData.staff_id,
+                      authUid: authData.user.id,
+                    }
+                  });
+                  if (syncRes.success) {
+                    profileData.id = authData.user.id;
+                  }
+                } catch (e) {
+                  console.error("[Auth Restore Sync] Failed:", e);
+                }
+              }
+
               const u: User = {
                 id: profileData.id,
                 email: profileData.email,
@@ -385,6 +403,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           } else {
             // Update tracking fields for existing staff
             const now = new Date().toISOString();
+            // Sync mock ID with actual Auth UUID if they mismatch
+            if (authData?.user && profile.id !== authData.user.id) {
+              try {
+                const { syncStaffId } = await import("@/functions/syncStaffId");
+                const syncRes = await syncStaffId({
+                  data: {
+                    staffId: profile.staff_id,
+                    authUid: authData.user.id,
+                  }
+                });
+                if (syncRes.success) {
+                  profile.id = authData.user.id;
+                }
+              } catch (syncErr) {
+                console.error("[Auth Login Sync] Failed:", syncErr);
+              }
+            }
+
             await insforgeClient.database
               .from("staff")
               .update({

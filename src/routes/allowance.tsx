@@ -71,9 +71,7 @@ const DEFAULT_RULES: AllowanceRules = {
 };
 
 export const getAllowanceForStaff = (s: any, baseAmount: number) => {
-  const level = parseInt(s.gradeLevel?.replace(/\D/g, "")) || 8;
-  const step = parseInt(s.step?.replace(/\D/g, "")) || 1;
-  return baseAmount + (level - 8) * 5000 + (step - 1) * 1000;
+  return baseAmount;
 };
 
 function AllowancePage() {

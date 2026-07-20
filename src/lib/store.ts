@@ -380,6 +380,22 @@ export function useCollection<K extends keyof Seeds>(key: K) {
               });
               return cleanRow;
             });
+
+            // Filter down to only rows that have changed compared to the previous state to satisfy RLS
+            const currentMapped = mapObjKeys(data, camelToSnake);
+            mappedNext = mappedNext.filter((newRow: any) => {
+              const oldRow = currentMapped.find((r: any) => r.id === newRow.id);
+              if (!oldRow) return true;
+              return validColumns.some((col) => {
+                const newVal = newRow[col] === undefined || newRow[col] === null ? "" : String(newRow[col]);
+                const oldVal = oldRow[col] === undefined || oldRow[col] === null ? "" : String(oldRow[col]);
+                return newVal !== oldVal;
+              });
+            });
+
+            if (mappedNext.length === 0) {
+              return;
+            }
           }
 
           const { error } = await insforgeClient.database.from(tableName).upsert(mappedNext);

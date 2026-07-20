@@ -50,6 +50,7 @@ const stat = (s: string) =>
 function HelpdeskPage() {
   const { user } = useAuth();
   const [tickets, setTickets, loadingTickets, errorTickets] = useCollection("tickets");
+  const [staff] = useCollection("staff");
 
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({
@@ -104,6 +105,7 @@ function HelpdeskPage() {
   };
 
   const isAdmin = user.role === "ict" || user.role === "super_admin";
+  const visibleTickets = isAdmin ? tickets : tickets.filter((t) => t.raisedBy === user.staffId);
 
   return (
     <AppShell title="ICT Helpdesk">
@@ -208,7 +210,7 @@ function HelpdeskPage() {
               </tr>
             </thead>
             <tbody>
-              {tickets.map((t) => (
+              {visibleTickets.map((t) => (
                 <tr key={t.id} className="border-t">
                   <td className="p-3">
                     <div className="font-medium">{t.subject}</div>
@@ -223,7 +225,10 @@ function HelpdeskPage() {
                   <td className="p-3">
                     <Badge className={stat(t.status)}>{t.status}</Badge>
                   </td>
-                  <td className="p-3 font-mono text-xs">{t.raisedBy}</td>
+                  <td className="p-3 text-xs">
+                    <div className="font-semibold">{staff.find((s) => s.staffId === t.raisedBy)?.fullName || t.raisedBy}</div>
+                    <div className="font-mono text-[10px] text-muted-foreground">{t.raisedBy}</div>
+                  </td>
                   <td className="p-3 text-right">
                     {isAdmin && (
                       <Select onValueChange={(v) => updateStatus(t.id, v)}>

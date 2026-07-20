@@ -150,23 +150,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         let profile = null;
 
-        // Fetch from DB
-        if (!emailOrId.includes("@")) {
-          console.log(`[Auth Debug] Searching DB by Staff ID...`);
-          const { data: staffData } = await insforgeClient.database
-            .from("staff")
-            .select("*")
-            .ilike("staff_id", emailOrId)
-            .maybeSingle();
-          profile = staffData;
-        } else {
-          console.log(`[Auth Debug] Searching DB by Email...`);
-          const { data: staffData } = await insforgeClient.database
-            .from("staff")
-            .select("*")
-            .ilike("email", emailOrId)
-            .maybeSingle();
-          profile = staffData;
+        // If email is provided, try logging in first to bypass RLS issues for new users
+        if (emailOrId.includes("@")) {
+          console.log(`[Auth Debug] Attempting direct InsForge auth to bypass RLS...`);
+          const { data: earlyAuthData, error: earlyAuthError } = await insforgeClient.auth.signInWithPassword({
+            email: emailOrId,
+            password,
+          });
+          
+          if (!earlyAuthError && earlyAuthData.user) {
+            console.log(`[Auth Debug] Early auth successful, fetching profile...`);
+            const { data: staffData } = await insforgeClient.database
+              .from("staff")
+              .select("*")
+              .eq("id", earlyAuthData.user.id)
+              .maybeSingle();
+            profile = staffData;
+          }
+        }
+
+        // Fetch from DB using anon key if not found yet
+        if (!profile) {
+          if (!emailOrId.includes("@")) {
+            console.log(`[Auth Debug] Searching DB by Staff ID...`);
+            const { data: staffData } = await insforgeClient.database
+              .from("staff")
+              .select("*")
+              .ilike("staff_id", emailOrId)
+              .maybeSingle();
+            profile = staffData;
+          } else {
+            console.log(`[Auth Debug] Searching DB by Email...`);
+            const { data: staffData } = await insforgeClient.database
+              .from("staff")
+              .select("*")
+              .ilike("email", emailOrId)
+              .maybeSingle();
+            profile = staffData;
+          }
         }
 
         // Fallback to Local Storage if NOT in DB
